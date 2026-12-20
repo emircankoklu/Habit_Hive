@@ -46,6 +46,11 @@ beforeEach(async () => {
       ogun: 1,
       kaydedildi: true,
     });
+    await setDoc(doc(db, 'users/owner/screenTimes/2026-07-14'), {
+      ekranSuresiDakika: 60,
+      kayitZamani: new Date('2026-07-14T12:00:00.000Z'),
+      zamanDilimi: 'Europe/Istanbul',
+    });
     await setDoc(doc(db, 'users/owner/plans/2026-07-14'), {
       plan: { ozet: 'Yarın için küçük adımlar.' },
     });
@@ -81,11 +86,12 @@ afterAll(async () => {
 });
 
 describe('Firestore kullanıcı verisi kuralları', () => {
-  it('kullanıcı kendi profilini, gününü, planını ve rozetlerini okuyabilir', async () => {
+  it('kullanıcı kendi profilini, gününü, ekran süresini, planını ve rozetlerini okuyabilir', async () => {
     const db = environment.authenticatedContext('owner').firestore();
 
     await assertSucceeds(getDoc(doc(db, 'users/owner')));
     await assertSucceeds(getDoc(doc(db, 'users/owner/days/2026-07-14')));
+    await assertSucceeds(getDoc(doc(db, 'users/owner/screenTimes/2026-07-14')));
     await assertSucceeds(getDoc(doc(db, 'users/owner/plans/2026-07-14')));
     await assertSucceeds(getDoc(doc(db, 'users/owner/badges/weekly-water_2026-07-13')));
   });
@@ -95,6 +101,7 @@ describe('Firestore kullanıcı verisi kuralları', () => {
 
     await assertFails(getDoc(doc(db, 'users/owner')));
     await assertFails(getDoc(doc(db, 'users/owner/days/2026-07-14')));
+    await assertFails(getDoc(doc(db, 'users/owner/screenTimes/2026-07-14')));
     await assertFails(getDoc(doc(db, 'users/owner/plans/2026-07-14')));
     await assertFails(getDoc(doc(db, 'users/owner/badges/weekly-water_2026-07-13')));
   });
@@ -209,6 +216,37 @@ describe('Firestore kullanıcı verisi kuralları', () => {
         ogun: 1,
         streak: { güncel: 99 },
         kaydedildi: true,
+        kayitZamani: serverTimestamp(),
+        zamanDilimi: 'Europe/Istanbul',
+      }),
+    );
+  });
+
+  it('ekran süresi özetini yalnızca sahibi 23 saat sınırına kadar yazabilir', async () => {
+    const ownerDb = environment.authenticatedContext('owner', {
+      email: 'owner@example.test',
+    }).firestore();
+    const visitorDb = environment.authenticatedContext('visitor', {
+      email: 'visitor@example.test',
+    }).firestore();
+
+    await assertSucceeds(
+      setDoc(doc(ownerDb, 'users/owner/screenTimes/2026-07-14'), {
+        ekranSuresiDakika: 1380,
+        kayitZamani: serverTimestamp(),
+        zamanDilimi: 'Europe/Istanbul',
+      }),
+    );
+    await assertFails(
+      setDoc(doc(ownerDb, 'users/owner/screenTimes/2026-07-15'), {
+        ekranSuresiDakika: 1381,
+        kayitZamani: serverTimestamp(),
+        zamanDilimi: 'Europe/Istanbul',
+      }),
+    );
+    await assertFails(
+      setDoc(doc(visitorDb, 'users/owner/screenTimes/2026-07-16'), {
+        ekranSuresiDakika: 60,
         kayitZamani: serverTimestamp(),
         zamanDilimi: 'Europe/Istanbul',
       }),

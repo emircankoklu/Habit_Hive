@@ -32,6 +32,11 @@ import {
 } from 'firebase/firestore';
 import { getBytes, ref, uploadBytes } from 'firebase/storage';
 import { auth, db, storage } from './firebase';
+import {
+  androidScreenTime,
+  MAX_SCREEN_TIME_MINUTES,
+  supportsDeviceScreenTime,
+} from './screenTime';
 import type {
   BadgeProgress,
   CompleteProfileInput,
@@ -48,10 +53,32 @@ const WeekTwo = lazy(() => import('./WeekTwo'));
 
 type TabKey = 'today' | 'hive' | 'buzz' | 'badges' | 'practice' | 'profile';
 type Theme = 'light' | 'dark';
+type CounterKey = keyof DailyData;
+type CounterSettings = Record<CounterKey, number>;
 
 const EMPTY_DAY: DailyData = { adim: 0, su: 0, ogun: 0 };
 const GOALS: DailyData = { adim: 8_000, su: 8, ogun: 3 };
 const MAX_DAILY_MEALS = 6;
+const MAX_DAILY_VALUES: DailyData = { adim: 100_000, su: 30, ogun: MAX_DAILY_MEALS };
+const DEFAULT_COUNTER_SETTINGS: CounterSettings = { adim: 1_000, su: 1, ogun: 1 };
+const COUNTER_SETTINGS_STORAGE_KEY = 'habithive-counter-step-';
+const SCREEN_TIME_CONSENT_KEY_PREFIX = 'habithive-screen-time-consent-';
+
+function loadCounterSettings(): CounterSettings {
+  const loadStep = (key: CounterKey): number => {
+    const saved = window.localStorage.getItem(`${COUNTER_SETTINGS_STORAGE_KEY}${key}`);
+    const value = saved === null ? Number.NaN : Number(saved);
+    return Number.isSafeInteger(value) && value >= 1 && value <= MAX_DAILY_VALUES[key]
+      ? value
+      : DEFAULT_COUNTER_SETTINGS[key];
+  };
+  return {
+    adim: loadStep('adim'),
+    su: loadStep('su'),
+    ogun: loadStep('ogun'),
+  };
+}
+
 const previewMode = import.meta.env.VITE_PREVIEW_MODE === 'true';
 const sparkDemoMode = import.meta.env.VITE_SPARK_MODE !== 'false';
 const tabs: { key: TabKey; label: string; icon: string }[] = [
@@ -76,6 +103,15 @@ function getLocalDayKey(date: Date, timeZone: string): string {
 
 function getTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Istanbul';
+}
+
+function formatScreenTime(minutes: number | null): string {
+  if (minutes === null) {
+    return '—';
+  }
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  return hours > 0 ? `${hours} sa ${remainingMinutes} dk` : `${remainingMinutes} dk`;
 }
 
 function getWeekStartKey(dayKey: string): string {
@@ -273,6 +309,140 @@ function ProfileAvatar({
   );
 }
 
+function CounterSettingField({
+  label,
+  unit,
+  value,
+  maxValue,
+  onSave,
+}: {
+  label: string;
+  unit: string;
+  value: number;
+  maxValue: number;
+  onSave: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  function commit() {
+    const parsed = Number(draft);
+    if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > maxValue) {
+      setError(`1 ile ${maxValue.toLocaleString('tr-TR')} arasında bir tam sayı gir.`);
+      setDraft(String(value));
+      return;
+    }
+    setError('');
+    const nextValue = parsed;
+    setDraft(String(nextValue));
+    if (nextValue !== value) {
+      onSave(nextValue);
+    }
+  }
+
+  return (
+    <label className="counter-setting-field">
+      <span>{label}</span>
+      <span className="counter-setting-input">
+        <input
+          inputMode="numeric"
+          max={maxValue}
+          min="1"
+          onBlur={commit}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
+          }}
+          step="1"
+          type="number"
+          value={draft}
+        />
+        <span>{unit} / dokunuş</span>
+      </span>
+      <small>Günlük üst sınır: {maxValue.toLocaleString('tr-TR')} {unit}</small>
+      {error && <small className="counter-setting-error" role="alert">{error}</small>}
+    </label>
+  );
+}
+
+function ScreenTimeCard({
+  minutes,
+  supported,
+  consented,
+  permissionGranted,
+  busy,
+  error,
+  onOpenSettings,
+  onRequestPermission,
+}: {
+  minutes: number | null;
+  supported: boolean;
+  consented: boolean;
+  permissionGranted: boolean;
+  busy: boolean;
+  error: string;
+  onOpenSettings: () => void;
+  onRequestPermission: () => void;
+}) {
+  const progress = minutes === null
+    ? 0
+    : Math.min(100, (minutes / MAX_SCREEN_TIME_MINUTES) * 100);
+
+  return (
+    <section className="screen-time-card" aria-labelledby="screen-time-title">
+      <img className="screen-time-card__image" src="/images/focus-timer.jpeg" alt="" />
+      <div className="screen-time-card__copy">
+        <p className="eyebrow">EKRAN SÜRESİ</p>
+        <h3 id="screen-time-title">Günlük toplam</h3>
+        <p>Uygulama adları saklanmadan yalnızca toplam süre kaydedilir.</p>
+      </div>
+      <div className="screen-time-card__summary">
+        <strong>{consented ? formatScreenTime(minutes) : '—'}</strong>
+        <div
+          className="screen-time-meter"
+          role="progressbar"
+          aria-label="23 saatlik günlük ekran süresi üst sınırı"
+          aria-valuemin={0}
+          aria-valuemax={MAX_SCREEN_TIME_MINUTES}
+          aria-valuenow={minutes ?? 0}
+        >
+          <span style={{ width: `${progress}%` }} />
+        </div>
+        <small>Üst sınır: 23 saat</small>
+      </div>
+      <div className="screen-time-card__status">
+        {!supported ? (
+          <p>Telefonun sistem ekran süresi yalnızca Android APK’da okunabilir.</p>
+        ) : !consented ? (
+          <>
+            <p>Ölçümü başlatmak ve günlük toplamı Firebase’e eşitlemek için Profil’de onay ver.</p>
+            <button className="secondary-button" onClick={onOpenSettings} type="button">
+              Profil ayarlarına git
+            </button>
+          </>
+        ) : !permissionGranted ? (
+          <>
+            <p>Android Kullanım erişimi izni gerekiyor.</p>
+            <button className="secondary-button" disabled={busy} onClick={onRequestPermission} type="button">
+              {busy ? 'Ayarlar açılıyor…' : 'Android iznini ver'}
+            </button>
+          </>
+        ) : (
+          <p>{busy ? 'Günlük toplam güncelleniyor…' : 'Uygulama açıldığında güncellenir.'}</p>
+        )}
+      </div>
+      {error && <p className="screen-time-card__error" role="alert">{error}</p>}
+    </section>
+  );
+}
+
 function ProfilePage({
   user,
   profile,
@@ -284,7 +454,15 @@ function ProfilePage({
   previewMode: isPreview,
   storageAvailable,
   sparkDemoMode: isSparkDemo,
+  counterSettings,
+  screenTimeConsent,
+  screenTimePermissionGranted,
+  screenTimeBusy,
+  screenTimeError,
   onThemeChange,
+  onCounterSettingChange,
+  onEnableScreenTime,
+  onDisableScreenTime,
   onRegister,
   onAvatarSelected,
   onLogout,
@@ -299,7 +477,15 @@ function ProfilePage({
   previewMode: boolean;
   storageAvailable: boolean;
   sparkDemoMode: boolean;
+  counterSettings: CounterSettings;
+  screenTimeConsent: boolean;
+  screenTimePermissionGranted: boolean;
+  screenTimeBusy: boolean;
+  screenTimeError: string;
   onThemeChange: (theme: Theme) => void;
+  onCounterSettingChange: (key: CounterKey, value: number) => void;
+  onEnableScreenTime: () => void;
+  onDisableScreenTime: () => void;
   onRegister: () => void;
   onAvatarSelected: (file: File) => void;
   onLogout: () => void;
@@ -308,10 +494,15 @@ function ProfilePage({
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
+  const [screenTimeDisclosureAccepted, setScreenTimeDisclosureAccepted] = useState(screenTimeConsent);
   const hasAccount = Boolean(user && !user.isAnonymous);
   const canUploadAvatar = Boolean(
     user && !user.isAnonymous && storageAvailable && !isPreview && !isSparkDemo,
   );
+
+  useEffect(() => {
+    setScreenTimeDisclosureAccepted(screenTimeConsent);
+  }, [screenTimeConsent]);
 
   async function submitLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -408,6 +599,110 @@ function ProfilePage({
             aria-label="Koyu temayı aç veya kapat"
           />
         </label>
+      </section>
+
+      <section className="profile-card screen-time-settings" aria-labelledby="screen-time-settings-title">
+        <div>
+          <p className="eyebrow">İSTEĞE BAĞLI · ANDROID</p>
+          <h2 id="screen-time-settings-title">Ekran süresi takibi</h2>
+          <p>
+            Android kullanım erişimiyle günlük toplamı oku. Yalnızca toplam dakika Firebase'e kaydedilir;
+            uygulama adları saklanmaz ve telefon kullanımı engellenmez. Kayıt üst sınırı 23 saattir.
+          </p>
+        </div>
+        {!supportsDeviceScreenTime ? (
+          <p className="profile-help">
+            Sistem ekran süresi yalnızca Android APK’da kullanılabilir. Web/PWA diğer uygulamaların kullanımını göremez.
+          </p>
+        ) : screenTimeConsent ? (
+          <>
+            <p className="screen-time-permission" role="status">
+              {screenTimePermissionGranted
+                ? 'Android kullanım izni açık.'
+                : 'Android kullanım erişimi henüz verilmedi.'}
+            </p>
+            <button
+              className="secondary-button screen-time-action"
+              disabled={screenTimeBusy}
+              onClick={screenTimePermissionGranted ? onDisableScreenTime : onEnableScreenTime}
+              type="button"
+            >
+              {screenTimeBusy
+                ? 'İzin kontrol ediliyor…'
+                : screenTimePermissionGranted
+                  ? 'Takibi durdur'
+                  : 'Android kullanım iznini aç'}
+            </button>
+            {!screenTimePermissionGranted && (
+              <button
+                className="text-button screen-time-withdraw"
+                disabled={screenTimeBusy}
+                onClick={onDisableScreenTime}
+                type="button"
+              >
+                Firebase eşitleme onayını geri al
+              </button>
+            )}
+            <p className="profile-help">
+              Takibi durdurunca yeni özetler eşitlenmez; daha önce Firebase’e kaydedilen özetler kalır.
+              Android iznini ayrıca sistem ayarlarından kapatabilirsin.
+            </p>
+          </>
+        ) : (
+          <>
+            <label className="consent-label screen-time-consent">
+              <input
+                checked={screenTimeDisclosureAccepted}
+                onChange={(event) => setScreenTimeDisclosureAccepted(event.target.checked)}
+                type="checkbox"
+              />
+              <span>
+                Android’den günlük toplam ekran sürem okunmasını ve toplam dakika özetinin Firebase hesabıma kaydedilmesini kabul ediyorum.
+                Uygulama adları kaydedilmez; ölçüm için Android Kullanım erişimi izni gerekir.
+              </span>
+            </label>
+            <button
+              className="primary-button screen-time-action"
+              disabled={!screenTimeDisclosureAccepted || screenTimeBusy}
+              onClick={onEnableScreenTime}
+              type="button"
+            >
+              {screenTimeBusy ? 'Android ayarları açılıyor…' : 'Onayla ve Android iznini aç'}
+            </button>
+          </>
+        )}
+        {screenTimeError && <p className="form-error" role="alert">{screenTimeError}</p>}
+      </section>
+
+      <section className="profile-card counter-settings" aria-labelledby="counter-settings-title">
+        <div>
+          <p className="eyebrow">KİŞİSELLEŞTİR</p>
+          <h2 id="counter-settings-title">Sayaç artışları</h2>
+          <p>Artı ve eksi düğmeleri her dokunuşta seçtiğin miktarı değiştirir. Ayarlar bu cihazda saklanır.</p>
+        </div>
+        <div className="counter-settings-grid">
+          <CounterSettingField
+            label="Adım"
+            unit="adım"
+            value={counterSettings.adim}
+            maxValue={MAX_DAILY_VALUES.adim}
+            onSave={(value) => onCounterSettingChange('adim', value)}
+          />
+          <CounterSettingField
+            label="Su"
+            unit="bardak"
+            value={counterSettings.su}
+            maxValue={MAX_DAILY_VALUES.su}
+            onSave={(value) => onCounterSettingChange('su', value)}
+          />
+          <CounterSettingField
+            label="Öğün"
+            unit="öğün"
+            value={counterSettings.ogun}
+            maxValue={MAX_DAILY_VALUES.ogun}
+            onSave={(value) => onCounterSettingChange('ogun', value)}
+          />
+        </div>
       </section>
 
       {isPreview ? (
@@ -510,13 +805,13 @@ function Honeycomb({ value, target, label }: { value: number; target: number; la
   );
 }
 
-function MealMascot() {
+function AnimatedBee() {
   return (
-    <span className="meal-mascot" aria-hidden="true">
-      <span className="meal-mascot__orbit" />
-      <svg className="meal-mascot__bee" viewBox="0 0 48 48" focusable="false">
-        <ellipse className="meal-mascot__wing meal-mascot__wing--left" cx="19" cy="15" rx="6" ry="9" />
-        <ellipse className="meal-mascot__wing meal-mascot__wing--right" cx="29" cy="14" rx="6" ry="9" />
+    <span className="metric-mascot" aria-hidden="true">
+      <span className="metric-mascot__orbit" />
+      <svg className="metric-mascot__bee" viewBox="0 0 48 48" focusable="false">
+        <ellipse className="metric-mascot__wing metric-mascot__wing--left" cx="19" cy="15" rx="6" ry="9" />
+        <ellipse className="metric-mascot__wing metric-mascot__wing--right" cx="29" cy="14" rx="6" ry="9" />
         <path d="M18 31 14 36m12-5 2 6" fill="none" stroke="#704716" strokeLinecap="round" strokeWidth="2" />
         <ellipse cx="22" cy="26" rx="12" ry="8" fill="#f7c64e" />
         <path d="M19 19v14m7-14v14" fill="none" stroke="#704716" strokeLinecap="round" strokeWidth="4" />
@@ -525,35 +820,35 @@ function MealMascot() {
         <path d="M39 28c1.5 1 2.7.5 3.3-.7M31 19c.5-3 2-4.8 4-5" fill="none" stroke="#704716" strokeLinecap="round" strokeWidth="1.5" />
         <circle cx="38" cy="29" r="1.4" fill="#f18f7e" />
       </svg>
-      <span className="meal-mascot__spark meal-mascot__spark--one">✦</span>
-      <span className="meal-mascot__spark meal-mascot__spark--two">·</span>
+      <span className="metric-mascot__spark metric-mascot__spark--one">✦</span>
+      <span className="metric-mascot__spark metric-mascot__spark--two">·</span>
     </span>
   );
 }
 
 function ProgressCard({
-  icon,
+  iconImage,
   label,
   value,
   target,
   unit,
   maxValue,
-  mascot = false,
+  increment,
   onDecrease,
   onIncrease,
 }: {
-  icon: string;
+  iconImage: string;
   label: string;
   value: number;
   target: number;
   unit: string;
-  maxValue?: number;
-  mascot?: boolean;
+  maxValue: number;
+  increment: number;
   onDecrease: () => void;
   onIncrease: () => void;
 }) {
   const complete = value >= target;
-  const atMaximum = maxValue !== undefined && value >= maxValue;
+  const atMaximum = value >= maxValue;
   const [interactionKey, setInteractionKey] = useState(0);
   const [mascotKey, setMascotKey] = useState(0);
 
@@ -563,36 +858,41 @@ function ProgressCard({
     }
     onIncrease();
     setInteractionKey((key) => key + 1);
-    if (mascot) {
-      setMascotKey((key) => key + 1);
-    }
+    setMascotKey((key) => key + 1);
   }
 
   function decreaseValue() {
     onDecrease();
     setInteractionKey((key) => key + 1);
+    setMascotKey((key) => key + 1);
   }
 
   return (
-    <article className={`progress-card${mascot ? ' progress-card--meal' : ''}`}>
+    <article className="progress-card">
       <div className="progress-heading">
-        <span className="metric-icon" aria-hidden="true">{icon}</span>
+        <span className="metric-icon" aria-hidden="true">
+          <img src={iconImage} alt="" />
+        </span>
         <div>
           <h3>{label}</h3>
           <p>
-            {maxValue === undefined
-              ? `Hedef: ${target.toLocaleString('tr-TR')} ${unit}`
-              : `Hedef: ${target} · Üst sınır: ${maxValue}`}
+            {`Hedef: ${target.toLocaleString('tr-TR')} ${unit} · Üst sınır: ${maxValue.toLocaleString('tr-TR')} ${unit}`}
           </p>
         </div>
-        {mascot && <MealMascot key={mascotKey} />}
+        <AnimatedBee key={mascotKey} />
         <span className={`goal-status${complete ? ' is-complete' : ''}`}>
           {complete ? 'Tamam' : `${Math.min(100, Math.round((value / target) * 100))}%`}
         </span>
       </div>
       <Honeycomb value={value} target={target} label={label} />
       <div className="progress-controls">
-        <button className="step-button step-button--minus" type="button" onClick={decreaseValue} aria-label={`${label} azalt`}>
+        <button
+          className="step-button step-button--minus"
+          type="button"
+          onClick={decreaseValue}
+          disabled={value <= 0}
+          aria-label={value <= 0 ? `${label} sıfırda` : `${label} azalt (${increment.toLocaleString('tr-TR')} ${unit})`}
+        >
           <span aria-hidden="true">−</span>
         </button>
         <div className="metric-value" aria-live="polite">
@@ -604,7 +904,9 @@ function ProgressCard({
           type="button"
           onClick={increaseValue}
           disabled={atMaximum}
-          aria-label={atMaximum ? `${label} günlük üst sınırına ulaştı` : `${label} artır`}
+          aria-label={atMaximum
+            ? `${label} günlük üst sınırına ulaştı`
+            : `${label} artır (${increment.toLocaleString('tr-TR')} ${unit})`}
           title={atMaximum ? `Günlük üst sınır: ${maxValue} ${unit}` : undefined}
         >
           <span aria-hidden="true">+</span>
@@ -789,8 +1091,17 @@ function App() {
     const saved = window.localStorage.getItem('habithive-theme');
     return saved === 'dark' ? 'dark' : 'light';
   });
+  const [counterSettings, setCounterSettings] = useState<CounterSettings>(loadCounterSettings);
+  const [screenTimeConsent, setScreenTimeConsent] = useState(false);
+  const [screenTimePermissionGranted, setScreenTimePermissionGranted] = useState(false);
+  const [screenTimeMinutes, setScreenTimeMinutes] = useState<number | null>(null);
+  const [screenTimeBusy, setScreenTimeBusy] = useState(false);
+  const [screenTimeError, setScreenTimeError] = useState('');
+  const [screenTimeRefreshVersion, setScreenTimeRefreshVersion] = useState(0);
   const avatarUrl = useObjectUrl(avatarPhoto);
   const anonymousSignInStarted = useRef(false);
+  const screenTimeRefreshInFlight = useRef(false);
+  const lastScreenTimeSync = useRef<{ uid: string; dayKey: string; minutes: number } | null>(null);
   const timeZone = useMemo(getTimeZone, []);
   const [todayKey, setTodayKey] = useState(() => getLocalDayKey(new Date(), timeZone));
   const currentStreak = sparkDemoMode
@@ -806,6 +1117,17 @@ function App() {
       });
     }
   }, [theme]);
+
+  useEffect(() => {
+    const accepted = user
+      ? window.localStorage.getItem(`${SCREEN_TIME_CONSENT_KEY_PREFIX}${user.uid}`) === 'true'
+      : false;
+    setScreenTimeConsent(accepted);
+    setScreenTimePermissionGranted(false);
+    setScreenTimeMinutes(null);
+    setScreenTimeError('');
+    lastScreenTimeSync.current = null;
+  }, [user?.uid]);
 
   useEffect(() => {
     const firebaseAuth = auth;
@@ -917,6 +1239,126 @@ function App() {
   }, [authReady, user]);
 
   useEffect(() => {
+    if (!user || !authReady || !db || !screenTimeConsent) {
+      setScreenTimeMinutes(null);
+      lastScreenTimeSync.current = null;
+      return;
+    }
+
+    const screenTimeRef = doc(db, 'users', user.uid, 'screenTimes', todayKey);
+    return onSnapshot(
+      screenTimeRef,
+      (snapshot) => {
+        const savedMinutes = snapshot.data()?.ekranSuresiDakika;
+        if (
+          !snapshot.exists() ||
+          typeof savedMinutes !== 'number' ||
+          !Number.isSafeInteger(savedMinutes) ||
+          savedMinutes < 0
+        ) {
+          setScreenTimeMinutes(null);
+          lastScreenTimeSync.current = null;
+          return;
+        }
+
+        const minutes = Math.min(MAX_SCREEN_TIME_MINUTES, savedMinutes);
+        setScreenTimeMinutes(minutes);
+        lastScreenTimeSync.current = { uid: user.uid, dayKey: todayKey, minutes };
+      },
+      (error) => setScreenTimeError(getErrorMessage(error)),
+    );
+  }, [authReady, screenTimeConsent, todayKey, user]);
+
+  useEffect(() => {
+    if (
+      !supportsDeviceScreenTime ||
+      !screenTimeConsent ||
+      !authReady ||
+      !user ||
+      !db
+    ) {
+      return;
+    }
+
+    let active = true;
+    const uid = user.uid;
+    const firestore = db;
+
+    async function refreshScreenTime() {
+      if (!active || document.visibilityState === 'hidden' || screenTimeRefreshInFlight.current) {
+        return;
+      }
+
+      screenTimeRefreshInFlight.current = true;
+      setScreenTimeBusy(true);
+      setScreenTimeError('');
+      try {
+        const permission = await androidScreenTime.checkUsageAccess();
+        if (!active) {
+          return;
+        }
+        setScreenTimePermissionGranted(permission.granted);
+        if (!permission.granted) {
+          return;
+        }
+
+        const result = await androidScreenTime.getTodayScreenTime();
+        if (!Number.isSafeInteger(result.minutes) || result.minutes < 0) {
+          throw new Error('Android geçerli bir günlük ekran süresi döndürmedi.');
+        }
+
+        const minutes = Math.min(MAX_SCREEN_TIME_MINUTES, result.minutes);
+        setScreenTimeMinutes(minutes);
+        const previous = lastScreenTimeSync.current;
+        if (
+          !previous ||
+          previous.uid !== uid ||
+          previous.dayKey !== todayKey ||
+          Math.abs(minutes - previous.minutes) >= 5
+        ) {
+          await setDoc(doc(firestore, 'users', uid, 'screenTimes', todayKey), {
+            ekranSuresiDakika: minutes,
+            kayitZamani: serverTimestamp(),
+            zamanDilimi: timeZone,
+          });
+          lastScreenTimeSync.current = { uid, dayKey: todayKey, minutes };
+        }
+      } catch (error) {
+        if (active) {
+          setScreenTimeError(`Ekran süresi güncellenemedi: ${getErrorMessage(error)}`);
+        }
+      } finally {
+        screenTimeRefreshInFlight.current = false;
+        if (active) {
+          setScreenTimeBusy(false);
+        }
+      }
+    }
+
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshScreenTime();
+      }
+    };
+
+    void refreshScreenTime();
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    window.addEventListener('focus', refreshWhenVisible);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      window.removeEventListener('focus', refreshWhenVisible);
+    };
+  }, [
+    authReady,
+    screenTimeConsent,
+    screenTimeRefreshVersion,
+    timeZone,
+    todayKey,
+    user?.uid,
+  ]);
+
+  useEffect(() => {
     if (!user || !authReady || !db || previewMode || sparkDemoMode) {
       setTodayPlan(null);
       return;
@@ -960,13 +1402,63 @@ function App() {
     return () => window.clearTimeout(timeout);
   }, [notice]);
 
-  function changeValue(key: keyof DailyData, amount: number) {
+  function changeValue(key: CounterKey, direction: 1 | -1) {
+    const amount = counterSettings[key] * direction;
     setTodayData((current) => ({
       ...current,
-      [key]: key === 'ogun'
-        ? Math.min(MAX_DAILY_MEALS, Math.max(0, current[key] + amount))
-        : Math.max(0, current[key] + amount),
+      [key]: Math.min(MAX_DAILY_VALUES[key], Math.max(0, current[key] + amount)),
     }));
+  }
+
+  function updateCounterSetting(key: CounterKey, value: number) {
+    setCounterSettings((current) => ({ ...current, [key]: value }));
+    window.localStorage.setItem(`${COUNTER_SETTINGS_STORAGE_KEY}${key}`, String(value));
+  }
+
+  async function enableScreenTimeTracking() {
+    if (!supportsDeviceScreenTime) {
+      setScreenTimeError('Telefonun ekran süresi yalnızca Android APK’da okunabilir.');
+      return;
+    }
+    if (!user || !db) {
+      setScreenTimeError('Ekran süresini eşitlemek için oturum ve Firebase bağlantısı gerekir.');
+      return;
+    }
+
+    setScreenTimeBusy(true);
+    setScreenTimeError('');
+    try {
+      window.localStorage.setItem(`${SCREEN_TIME_CONSENT_KEY_PREFIX}${user.uid}`, 'true');
+      setScreenTimeConsent(true);
+      const permission = await androidScreenTime.requestUsageAccess();
+      setScreenTimePermissionGranted(permission.granted);
+      if (!permission.granted) {
+        setScreenTimeError('Android Kullanım erişimi izni verilmedi. İstersen daha sonra yeniden deneyebilirsin.');
+        return;
+      }
+      setScreenTimeRefreshVersion((version) => version + 1);
+    } catch (error) {
+      setScreenTimeError(`Ekran süresi izni açılamadı: ${getErrorMessage(error)}`);
+    } finally {
+      setScreenTimeBusy(false);
+    }
+  }
+
+  function disableScreenTimeTracking() {
+    if (!user) {
+      setScreenTimeError('Oturum bulunamadığı için takip ayarı değiştirilemedi.');
+      return;
+    }
+    try {
+      window.localStorage.removeItem(`${SCREEN_TIME_CONSENT_KEY_PREFIX}${user.uid}`);
+      setScreenTimeConsent(false);
+      setScreenTimePermissionGranted(false);
+      setScreenTimeMinutes(null);
+      setScreenTimeError('');
+      lastScreenTimeSync.current = null;
+    } catch (error) {
+      setScreenTimeError(`Ekran süresi onayı kaldırılamadı: ${getErrorMessage(error)}`);
+    }
   }
 
   async function saveCurrentDay(): Promise<SaveDayResult | null> {
@@ -1247,35 +1739,50 @@ function App() {
 
               <div className="progress-list">
                 <ProgressCard
-                  icon="👟"
+                  iconImage="/images/steps-shoe.jpeg"
                   label="Adım"
                   value={todayData.adim}
                   target={GOALS.adim}
                   unit="adım"
-                  onDecrease={() => changeValue('adim', -1_000)}
-                  onIncrease={() => changeValue('adim', 1_000)}
+                  maxValue={MAX_DAILY_VALUES.adim}
+                  increment={counterSettings.adim}
+                  onDecrease={() => changeValue('adim', -1)}
+                  onIncrease={() => changeValue('adim', 1)}
                 />
                 <ProgressCard
-                  icon="💧"
+                  iconImage="/images/water-drop.jpeg"
                   label="Su"
                   value={todayData.su}
                   target={GOALS.su}
                   unit="bardak"
+                  maxValue={MAX_DAILY_VALUES.su}
+                  increment={counterSettings.su}
                   onDecrease={() => changeValue('su', -1)}
                   onIncrease={() => changeValue('su', 1)}
                 />
                 <ProgressCard
-                  icon="🥗"
+                  iconImage="/images/meal-flower.jpeg"
                   label="Öğün"
                   value={todayData.ogun}
                   target={GOALS.ogun}
                   unit="öğün"
-                  maxValue={MAX_DAILY_MEALS}
-                  mascot
+                  maxValue={MAX_DAILY_VALUES.ogun}
+                  increment={counterSettings.ogun}
                   onDecrease={() => changeValue('ogun', -1)}
                   onIncrease={() => changeValue('ogun', 1)}
                 />
               </div>
+
+              <ScreenTimeCard
+                minutes={screenTimeMinutes}
+                supported={supportsDeviceScreenTime}
+                consented={screenTimeConsent}
+                permissionGranted={screenTimePermissionGranted}
+                busy={screenTimeBusy}
+                error={screenTimeError}
+                onOpenSettings={() => setActiveTab('profile')}
+                onRequestPermission={() => void enableScreenTimeTracking()}
+              />
 
               <div className="save-row">
                 <p><span aria-hidden="true">🌱</span> Kendi ritminde ilerle. Her gün yeni bir başlangıç.</p>
@@ -1313,7 +1820,15 @@ function App() {
             previewMode={previewMode}
             storageAvailable={Boolean(storage) && !sparkDemoMode}
             sparkDemoMode={sparkDemoMode}
+            counterSettings={counterSettings}
+            screenTimeConsent={screenTimeConsent}
+            screenTimePermissionGranted={screenTimePermissionGranted}
+            screenTimeBusy={screenTimeBusy}
+            screenTimeError={screenTimeError}
             onThemeChange={setTheme}
+            onCounterSettingChange={updateCounterSetting}
+            onEnableScreenTime={() => void enableScreenTimeTracking()}
+            onDisableScreenTime={() => void disableScreenTimeTracking()}
             onRegister={() => {
               setRegisterError('');
               setRegisterOpen(true);

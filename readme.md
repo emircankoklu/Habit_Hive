@@ -4,14 +4,16 @@ HabitHive; adım, su ve öğün takibini arı kovanından ilham alan sosyal öze
 
 ## Özellikler
 
-- Anonim başlangıç, 8.000 adım / 8 bardak su / 3 öğün hedefleri ve günde en fazla 6 öğün kaydı
+- Anonim başlangıç, 8.000 adım / 8 bardak su / 3 öğün hedefleri; günlük en fazla 100.000 adım, 30 bardak su ve 6 öğün kaydı
 - E-posta hesabına bağlanınca aynı kullanıcı kimliğini koruyan profil ve günlük kayıtlar
 - Kullanıcının saat dilimine göre günlük kayıt ve kaydedilmiş günlerden hesaplanan seri
 - Günü kaydedince Gemini ile ertesi gün önerisi; 10 saniyelik istek sınırı ve güvenli şablon yedeği
 - Pazartesi-pazar ve takvim ayına göre sunucuda hesaplanıp saklanan rozetler
 - En fazla 15 üyeli kovanlar; sunucuda doğrulanan seri eşiği, davet kodu ve ortak bal göstergesi
 - Kovan üyelerine özel gerçek zamanlı sohbet; 500 karakter sınırı ve en fazla 5 MB fotoğraf
-- Profil sekmesinde e-posta/şifreyle giriş, tema seçimi ve kullanıcıya özel profil fotoğrafı
+- Profil sekmesinde e-posta/şifreyle giriş, tema seçimi, kullanıcıya özel profil fotoğrafı ve sayaçların dokunuş başına artış ayarları
+- Android'de ayrı ve isteğe bağlı onayla cihazın günlük toplam ekran süresini okuma; yalnızca toplam dakika, en fazla 23 saat, kullanıcının Firestore hesabına eşitlenir
+- Adım, su ve öğün kartlarında animasyonlu arı maskotu ve özel sayaç görselleri
 - Fotoğraf yüklemeden önce istemcide küçültme; sohbet görselleri en fazla 1.280 px, avatarlar 512 px
 - Açık/koyu tema, büyük dokunma alanları, animasyonlar ve ana ekrana eklenebilir PWA
 
@@ -40,7 +42,19 @@ Habit_Hive/
 │   ├── contracts.ts
 │   ├── firebase.ts
 │   ├── image.ts
+│   ├── screenTime.ts
 │   └── styles.css
+├── android/
+│   └── app/src/main/java/com/habithive/app/
+│       ├── AndroidScreenTimePlugin.java
+│       └── MainActivity.java
+├── public/
+│   ├── icons/
+│   └── images/
+│       ├── focus-timer.jpeg
+│       ├── meal-flower.jpeg
+│       ├── steps-shoe.jpeg
+│       └── water-drop.jpeg
 ├── tests/
 │   ├── firestore.rules.test.ts
 │   └── storage.rules.test.ts
@@ -130,6 +144,7 @@ Gemini isteği yaş, cinsiyet, bugünkü adım/su/öğün değerleri ve son üç
 
 - `users/{uid}`: profil, onay zamanı, yönetici işareti, son saat dilimi ve sunucuda yazılan `streak`
 - `users/{uid}/days/{YYYY-MM-DD}`: adım, su, öğün, kaydedilme zamanı ve kullanıcının saat dilimi
+- `users/{uid}/screenTimes/{YYYY-MM-DD}`: kullanıcının açık onayı ve Android Kullanım erişimi izniyle okunan günlük toplam ekran süresi (dakika), kayıt zamanı ve saat dilimi; uygulama adları saklanmaz
 - `users/{uid}/plans/{YYYY-MM-DD}`: o günün girdisine göre ertesi gün planı, kaynak ve üretim durumu
 - `users/{uid}/badges/{rozetId}`: dönem anahtarı, ilerleme, kazanılma durumu ve kazanılma zamanı
 - `hives/{id}`: ad, kurucu UID, minimum seri, en fazla 15 UID, davet kodu ve oluşturulma zamanı
@@ -170,6 +185,7 @@ npm run test:rules
 - **Plan:** Günü kaydet; geçerli anahtarla Gemini planının JSON alanlarını ve tıbbi tavsiye olmadığını doğrula. Anahtarı kaldır veya geçersiz yap; yedek planın görünmesini doğrula. Aynı gün yeniden kaydet; aynı planın döndüğünü ve yeni API çağrısı olmadığını doğrula. Reşit olmayan ve çok düşük günlük verili profillerde hareket önerisinin hafif kaldığını kontrol et.
 - **Rozet:** Pazartesi-pazar yedi günlük kayıt, haftada 5 su hedefi günü, haftada 5 adım hedefi günü, 30 günlük seri ve ay içinde 20 tam petek gününü ayrı ayrı dene. Eşik altındaki ilerlemenin kilitli gösterildiğini, eşikte kazanıldığını doğrula.
 - **Kovan:** 7 günlük serisi olmayan hesapla oluşturmayı dene; reddedilmelidir. 7 günlük serili hesapla kovan kur, minimum seri belirle, davet koduyla eşik altı ve eşik üstü kullanıcıyı dene. Aynı kovana eşzamanlı katılımda üye sayısının 15'i aşmadığını ve sonraki katılımın reddedildiğini doğrula. Kurucunun ayrılmasıyla liderliğin kalan ilk üyeye geçtiğini, kurucu/yöneticinin silme yetkisini kontrol et.
+- **Android ekran süresi:** APK'da Profil → Ekran süresi takibi bölümünden açıklamayı okuyup ayrı onay ver; Android Kullanım erişimi ekranında izni aç. Bugün kartındaki toplamın gün içinde yenilendiğini ve Firebase'de yalnızca dakika özetinin oluştuğunu doğrula. Uygulama adlarının kaydedilmediğini, 23 saat sınırını, izni reddetme/geri alma ve takibi durdurma akışlarını dene. Web/PWA'da sistem ekran süresi okunmamalıdır. Firebase eşitlemesi için güncel `firestore.rules` dosyasının projeye dağıtılmış olması gerekir.
 - **Sohbet:** 500 karakterlik ve 501 karakterlik mesaj, metinsiz fotoğraf mesajı, görsel olmayan dosya ve 5 MB üzeri dosyayı dene. Fotoğrafın yükleme öncesi 1.280 piksele küçüldüğünü, üye olmayanın okuma/yüklemesinin reddedildiğini, mesaj sahibinin ve kovan kurucusunun silebildiğini, her mesajın bildirilebildiğini doğrula.
 - **Spark demo:** Gerçek Firebase ile e-posta hesabı oluştur, profili kaydet, adım/su/öğün değerlerini artırıp kaydet ve uygulamayı yeniden açınca aynı hesaptaki verilerin geldiğini doğrula.
 
