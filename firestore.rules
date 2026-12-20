@@ -1,0 +1,105 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.admin == true;
+    }
+
+    function hiveExists(hiveId) {
+      return exists(/databases/$(database)/documents/hives/$(hiveId));
+    }
+
+    function isHiveMember(hiveId) {
+      return signedIn()
+        && hiveExists(hiveId)
+        && get(/databases/$(database)/documents/hives/$(hiveId)).data.siliniyor != true
+        && get(/databases/$(database)/documents/hives/$(hiveId)).data.uyeler.hasAny([request.auth.uid]);
+    }
+
+    function canModerateHive(hiveId) {
+      return isHiveMember(hiveId)
+        && (
+          get(/databases/$(database)/documents/hives/$(hiveId)).data.kurucuUid == request.auth.uid
+          || isAdmin()
+        );
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+
+      match /days/{dayId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow write: if false;
+      }
+
+      match /plans/{planId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow write: if false;
+      }
+
+      match /badges/{badgeId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow write: if false;
+      }
+    }
+
+    match /hives/{hiveId} {
+      allow read: if signedIn()
+        && resource.data.siliniyor == false
+        && resource.data.uyeler.hasAny([request.auth.uid]);
+      allow write: if false;
+
+      match /messages/{messageId} {
+        allow read: if isHiveMember(hiveId);
+        allow create: if isHiveMember(hiveId)
+          && request.resource.data.keys().hasOnly([
+            'senderUid', 'senderName', 'text', 'fotoYolu', 'createdAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'senderUid', 'senderName', 'text', 'fotoYolu', 'createdAt'
+          ])
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.senderName
+            == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.ad
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.createdAt == request.time
+          && (
+            request.resource.data.fotoYolu == null
+            || request.resource.data.fotoYolu
+              == 'hives/' + hiveId + '/messages/' + messageId + '/photo.jpg'
+          )
+          && (
+            request.resource.data.text.size() > 0
+            || request.resource.data.fotoYolu is string
+          );
+        allow update, delete: if false;
+      }
+
+      match /reports/{reportId} {
+        allow read: if canModerateHive(hiveId);
+        allow create: if isHiveMember(hiveId)
+          && request.resource.data.keys().hasOnly([
+            'mesajId', 'bildirenUid', 'olusturmaZamani'
+          ])
+          && request.resource.data.keys().hasAll([
+            'mesajId', 'bildirenUid', 'olusturmaZamani'
+          ])
+          && request.resource.data.mesajId is string
+          && exists(
+            /databases/$(database)/documents/hives/$(hiveId)/messages/$(request.resource.data.mesajId)
+          )
+          && request.resource.data.bildirenUid == request.auth.uid
+          && request.resource.data.olusturmaZamani == request.time;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

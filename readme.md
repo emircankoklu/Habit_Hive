@@ -1,226 +1,179 @@
-HabitHive: Proje Açıklaması ve Tanıtım
+# HabitHive
+
+HabitHive; adım, su ve öğün takibini arı kovanından ilham alan sosyal özelliklerle birleştiren, Türkçe ve mobil öncelikli bir PWA'dır. Görsel dili turkuaz, bal sarısı ve petek hücrelerinden oluşur. Uygulama sağlık veya tıbbi tavsiye vermez.
+
+## Özellikler
+
+- Anonim başlangıç, 8.000 adım / 8 bardak su / 3 öğün hedefleri ve günde en fazla 6 öğün kaydı
+- E-posta hesabına bağlanınca aynı kullanıcı kimliğini koruyan bulut kaydı
+- Kullanıcının saat dilimine göre günlük kayıt ve sunucuda hesaplanan seri
+- Günü kaydedince Gemini ile ertesi gün önerisi; 10 saniyelik istek sınırı ve güvenli şablon yedeği
+- Pazartesi-pazar ve takvim ayına göre sunucuda hesaplanıp saklanan rozetler
+- En fazla 15 üyeli kovanlar; sunucuda doğrulanan seri eşiği, davet kodu ve ortak bal göstergesi
+- Kovan üyelerine özel gerçek zamanlı sohbet; 500 karakter sınırı ve en fazla 5 MB fotoğraf
+- Profil sekmesinde e-posta/şifreyle giriş, tema seçimi ve kullanıcıya özel profil fotoğrafı
+- Fotoğraf yüklemeden önce istemcide küçültme; sohbet görselleri en fazla 1.280 px, avatarlar 512 px
+- Açık/koyu tema, büyük dokunma alanları, animasyonlar ve ana ekrana eklenebilir PWA
+
+## Proje yapısı
+
+```text
+Habit_Hive/
+├── functions/
+│   ├── src/
+│   │   ├── admin.ts
+│   │   ├── badges.ts
+│   │   ├── badges.test.ts
+│   │   ├── hives.ts
+│   │   ├── index.ts
+│   │   ├── plans.ts
+│   │   ├── plans.test.ts
+│   │   ├── streak.ts
+│   │   ├── streak.test.ts
+│   │   ├── users.ts
+│   │   └── validation.ts
+│   └── package.json
+├── src/
+│   ├── App.tsx
+│   ├── WeekTwo.tsx
+│   ├── cloudFunctions.ts
+│   ├── contracts.ts
+│   ├── firebase.ts
+│   ├── image.ts
+│   └── styles.css
+├── tests/
+│   ├── firestore.rules.test.ts
+│   └── storage.rules.test.ts
+├── firestore.rules
+├── storage.rules
+└── firebase.json
+```
+
+## Gereksinimler
+
+- Uygulama ve testler için Node.js 24.15 veya üzeri
+- Cloud Functions dağıtımı için Node.js 22 çalışma zamanı
+- Emülatörler için Java 21 veya üzeri
+- Firebase CLI (proje komutları `npx` ile çalıştırılır)
+
+## Firebase projesi ve yerel kurulum
+
+1. [Firebase Console](https://console.firebase.google.com/) üzerinden proje oluştur.
+2. **Authentication → Sign-in method** bölümünde **Anonymous** ve **Email/Password** yöntemlerini etkinleştir.
+3. **Firestore Database** oluştur.
+4. **Storage → Get started** bölümünden Cloud Storage'ı etkinleştir. Firestore ve Storage'ı mümkünse aynı bölgede oluştur.
+5. **Project settings → General → Your apps** bölümünde web uygulaması ekle. Firebase web yapılandırmasındaki `storageBucket` değerini de al.
+6. `.env.example` dosyasını `.env.local` adıyla kopyala ve Firebase web uygulama değerlerini gir. `.env.local` Git'e gönderilmez.
+7. Projeyi seçmek için `npx firebase-tools login` ve ardından `npx firebase-tools use --add` komutlarını çalıştır.
+
+PowerShell'de proje klasörüne geçip bağımlılıkları kur:
+
+```powershell
+cd C:\Users\Eck\Desktop\Cosmohacks\Habit_Hive
+Copy-Item .env.example .env.local
+npm install
+npm --prefix functions install
+```
 
-Küçük alışkanlıklar, büyük kovan.
+`.env.local` içinde yerel geliştirme için `VITE_USE_EMULATORS=true` ve `VITE_PREVIEW_MODE=false` kullan. Emülatörleri başlat:
 
-1\. Tek cümlede HabitHive
+```powershell
+npm run emulators
+```
 
-HabitHive; adım, su ve beslenme alışkanlıklarını takip eden, her gün yapay zekâ ile kişiye özel ertesi gün planı sunan ve bu süreci aile ve arkadaşlardan oluşan "kovanlarla" sosyal bir oyuna dönüştüren bir yaşam tarzı ve sağlık uygulamasıdır.
+Bu komut Authentication, Functions, Firestore ve Storage emülatörlerini açar. Terminal açık kalsın. İkinci PowerShell penceresinde:
 
-2\. Problem
+```powershell
+cd C:\Users\Eck\Desktop\Cosmohacks\Habit_Hive
+npm run dev
+```
 
-Sağlık ve fitness uygulamalarının çoğu iki sorunla karşılaşır:
+Vite'ın verdiği adresi (genellikle `http://localhost:5173`) aç. Emülatör panosu `http://127.0.0.1:4000` adresindedir. `demo-habithive` demo proje kimliği kullanılır; uygulama gerçek Firebase verisine bağlanmaz.
 
-• Soğuk ve yalnız deneyim: Kullanıcı kendi rakamlarına bakar, ama kimse onu görmez. Motivasyon birkaç hafta içinde düşer.
+## Gemini anahtarını güvenli ekleme
 
-• Zor başlangıç: Uygulama daha ilk dakikada hesap, form ve izin ister. Kullanıcı değeri görmeden vazgeçer.
+Gemini anahtarı yalnızca `saveDay` Cloud Function'ına bağlanan Firebase Secret Manager gizli değişkenidir. Anahtarı `VITE_...` değişkeni, `.env.local`, istemci kodu veya APK içine koyma.
 
-• Genel geçer öneriler: Herkese aynı "günde 8 bardak su için" mesajı gider. Kişinin yaşı, cinsiyeti ve o günkü gerçek verileri hesaba katılmaz.
+1. Google AI Studio'dan Gemini API anahtarı oluştur.
+2. Proje kökünde şu komutu çalıştır:
 
-3\. Çözüm ve Ana Fikir
+   ```powershell
+   npx firebase-tools functions:secrets:set GEMINI_API_KEY --project your-firebase-project-id
+   ```
 
-HabitHive adını arı kovanı metaforundan alır: tek bir arı küçüktür, ama düzenli çalışan bir kovan büyük bir başarı ortaya çıkarır. Uygulama üç fikri birleştirir:
+3. CLI anahtarı sorunca terminale gir. Değer Secret Manager'da saklanır.
+4. Functions ve kuralları dağıt:
 
-1\.  Önce dene, sonra kaydol. Kullanıcı hesap açmadan, anonim olarak bir günlük veri girer. Değeri gördükten sonra hesap oluşturur.
+   ```powershell
+   npx firebase-tools deploy --project your-firebase-project-id --only functions,firestore:rules,storage
+   ```
 
-2\.  Her gün için kişisel plan. Gün sonunda yapay zekâ, kişinin o günkü verilerine, yaşına ve cinsiyetine bakarak ertesi gün için spor ve beslenme önerisi hazırlar.
+İlk Storage kuralları dağıtımında Firebase CLI, Storage hizmet hesabına Firestore belgelerini okuma izni vermek için onay isteyebilir. Kovan üyeliğini güvenli doğrulamak için bu izni onayla. Gerçek projede Cloud Functions/Secret Manager kullanımı için Firebase projenin uygun faturalandırma planına ve Google Cloud Secret Manager erişimine sahip olması gerekir.
 
-3\.  Birlikte başarmak. Clash of Clans'taki klanlardan esinlenen "kovanlarda" en fazla 15 kişi bir araya gelir, birbirine yazar, fotoğraf paylaşır ve ortak bal üretir.
+Gemini'yi yerel Functions emülatöründe denemek için `functions/.secret.local` dosyasını oluştur ve içine şu satırı yaz:
 
-4\. Kullanıcı Yolculuğu
+```text
+GEMINI_API_KEY=buraya-kendi-anahtarın
+```
 
-4.1 Anonim başlangıç
+Bu dosya `.gitignore` içindedir; paylaşma ve Git'e ekleme. Anahtar yoksa, Gemini zaman aşımına uğrarsa veya yanıt güvenli JSON şemasına uymazsa uygulama yaş ve günlük değerlere göre yedek plan üretir. Aynı kullanıcı aynı gün tekrar kaydettiğinde var olan plan kullanılır; yeni Gemini isteği açılmaz.
 
-Kullanıcı uygulamayı açar açmaz hiçbir kayıt formuyla karşılaşmaz. Adım sayısı, su bardağı ve öğünlerini girer; günün petek hücreleri dolmaya başlar. Bu ilk gün, uygulamanın değerini göstermek için tasarlanmıştır.
+Gemini isteği yaş, cinsiyet, bugünkü adım/su/öğün değerleri ve son üç günün kısa özetini içerir. Hesap oluşturma onayı bu verilerin kaydedileceğini ve plan üretimi için Google Gemini hizmetine gönderilebileceğini açıklar. Model `gemini-3.8-flash` kullanır; anahtar sadece sunucuda bulunur.
 
-4.2 "Günü kaydet" anı
+## Veri modeli
 
-Kullanıcı günün sonunda "Günü kaydet" dediğinde oturum açma ekranı gelir. Bu ekranda şunlar istenir:
+- `users/{uid}`: profil, onay zamanı, yönetici işareti, son saat dilimi ve sunucuda yazılan `streak`
+- `users/{uid}/days/{YYYY-MM-DD}`: adım, su, öğün, kaydedilme zamanı ve kullanıcının saat dilimi
+- `users/{uid}/plans/{YYYY-MM-DD}`: o günün girdisine göre ertesi gün planı, kaynak ve üretim durumu
+- `users/{uid}/badges/{rozetId}`: dönem anahtarı, ilerleme, kazanılma durumu ve kazanılma zamanı
+- `hives/{id}`: ad, kurucu UID, minimum seri, en fazla 15 UID, davet kodu ve oluşturulma zamanı
+- `hives/{id}/messages/{messageId}`: gönderen, en fazla 500 karakter metin, isteğe bağlı fotoğraf yolu ve zaman
+- `hives/{id}/reports/{reportId}`: mesaj bildirimi ve bildiren UID
+- Storage `users/{uid}/avatar.jpg`: yalnızca ilgili kullanıcının okuyup JPEG profil fotoğrafı yükleyebildiği dosya
+- Storage `hives/{hiveId}/messages/{messageId}/photo.jpg`: kovan üyelerinin yüklediği görsel
 
-• E-posta
+Profil, gün, plan ve rozet belgeleri istemciden yazılamaz. Seri ve rozetler sunucu tarafından hesaplanır. Kovan oluşturma, katılma, minimum seri güncelleme, ayrılma, silme ve moderasyon işlemleri callable Cloud Functions üzerinden doğrulanır. Kovan mesajı oluşturma ve rapor kaydı Firestore kurallarıyla sınırlandırılır. Profil fotoğrafı yalnızca sahibinin hesabıyla, kovan görselleri ise yalnızca kovan üyelerince okunabilir; paylaşılabilir indirme URL'si üretilmez. Fotoğraf yüklemek için Firebase Storage etkin olmalıdır.
 
-• Ad
+Yönetici işareti (`users/{uid}.admin`) varsayılan olarak `false` olur. Gerçek yöneticiler bu alanı yalnızca güvenilir Admin SDK ortamından ayarlamalıdır; uygulama istemcisi bu alanı değiştiremez.
 
-• Yaş
+## Test ve derleme
 
-• Cinsiyet
+Fonksiyonların saf seri, plan ve rozet mantığı:
 
-• Açık bir bildirim ve onay: Bu proje bir hackathon kapsamında geliştirilmektedir ve girilen tüm veriler kaydedilecektir.
+```powershell
+npm test
+```
 
-Yaş ve cinsiyet bilgisi yalnızca kişinin spor ve beslenme önerilerini uygun hâle getirmek için kullanılır. Anonim olarak girilen ilk günün verileri kaybolmaz, yeni hesaba taşınır.
+Uygulama TypeScript kontrolü ve üretim derlemesi:
 
-4.3 Gün sonu planı
+```powershell
+npm run typecheck
+npm run build
+```
 
-Her gün sonunda kullanıcı verilerini kaydedince yapay zekâ ertesi gün için bir plan sunar. Plan şunları içerebilir:
+Firestore ve Storage güvenlik kuralları testleri emülatörleri geçici olarak başlatıp kapatır:
 
-• Kısa bir spor önerisi (örneğin tempolu yürüyüş, esneme, hafif güç çalışması)
+```powershell
+npm run test:rules
+```
 
-• Öğün ve su hatırlatmaları
+İki kural test dosyası aynı emülatör veritabanını paylaştığından test komutu dosyaları paralel çalıştırmaz. Testler başka kullanıcının profil/plan/rozet/kovan/sohbet/fotoğraf erişimini, avatarın yalnızca sahibi tarafından okunup yüklenmesini, istemciden özel belge yazımını, mesaj sınırını, görsel MIME türünü ve 5 MB sınırını doğrular.
 
-• Günün verilerine dayalı, cesaretlendirici bir geri bildirim
+### Bölüm bazında elle deneme senaryoları
 
-Önerilerin tonu baskıcı, suçlayan ya da yorucu bir tonda olmaz: kilo ve kalori üzerinden utandırmaz, küçük adımları kutlar.
+- **Plan:** Günü kaydet; geçerli anahtarla Gemini planının JSON alanlarını ve tıbbi tavsiye olmadığını doğrula. Anahtarı kaldır veya geçersiz yap; yedek planın görünmesini doğrula. Aynı gün yeniden kaydet; aynı planın döndüğünü ve yeni API çağrısı olmadığını doğrula. Reşit olmayan ve çok düşük günlük verili profillerde hareket önerisinin hafif kaldığını kontrol et.
+- **Rozet:** Pazartesi-pazar yedi günlük kayıt, haftada 5 su hedefi günü, haftada 5 adım hedefi günü, 30 günlük seri ve ay içinde 20 tam petek gününü ayrı ayrı dene. Eşik altındaki ilerlemenin kilitli gösterildiğini, eşikte kazanıldığını doğrula.
+- **Kovan:** 7 günlük serisi olmayan hesapla oluşturmayı dene; reddedilmelidir. 7 günlük serili hesapla kovan kur, minimum seri belirle, davet koduyla eşik altı ve eşik üstü kullanıcıyı dene. Aynı kovana eşzamanlı katılımda üye sayısının 15'i aşmadığını ve sonraki katılımın reddedildiğini doğrula. Kurucunun ayrılmasıyla liderliğin kalan ilk üyeye geçtiğini, kurucu/yöneticinin silme yetkisini kontrol et.
+- **Sohbet:** 500 karakterlik ve 501 karakterlik mesaj, metinsiz fotoğraf mesajı, görsel olmayan dosya ve 5 MB üzeri dosyayı dene. Fotoğrafın yükleme öncesi 1.280 piksele küçüldüğünü, üye olmayanın okuma/yüklemesinin reddedildiğini, mesaj sahibinin ve kovan kurucusunun silebildiğini, her mesajın bildirilebildiğini doğrula.
 
-4.4 Her gün geri dönme nedeni
+## Gerçek Firebase bağlantısı ve APK
 
-Kullanıcı her gün veri girdikçe streak (seri) devam eder, rozetler açılır ve kovanındaki arkadaşları aynı hedefe çalıştığını görür.
+Gerçek Firebase için `.env.local` değerlerini kendi Firebase web yapılandırmanla doldur; `VITE_USE_EMULATORS=false` ve `VITE_PREVIEW_MODE=false` ayarla. Firebase Console'da servisleri etkinleştirip kuralları ve Functions'ı dağıttıktan sonra uygulama buluta bağlanır. Firebase web API yapılandırması istemcide görünür; servis hesabı JSON'u ve Gemini anahtarı istemciye eklenmez.
 
-5\. Özellikler
+Android önizlemesi için `.env.local` içinde `VITE_PREVIEW_MODE=true` ve `VITE_USE_EMULATORS=false` seçip:
 
-5.1 Günlük takip
+```powershell
+npm run android:apk
+```
 
-• Adım sayısı
-
-• Su tüketimi
-
-• Öğün ve beslenme rutini
-
-• Egzersiz
-
-• Tek dokunuşla veri girişi, sade ve ferah bir arayüz
-
-5.2 Petek hücreleri ve oyunlaştırma
-
-Hedeflere ulaştıkça dijital petek hücreleri dolar. Her hedefin dört hücresi vardır; hedefin her çeyreği bir hücreyi doldurur. Bu, ilerlemeyi hem görünür hem de ödüllendirici kılar.
-
-5.3 Streak (seri) sistemi
-
-• Her gün veri kaydedilirse seri bir artar.
-
-• Seri geçmişi kullanıcı bazında tutulur.
-
-• Seri, hem kişisel motivasyonun hem de kovan kurma ve katılma yetkisinin temelidir.
-
-5.4 Rozetler
-
-Duolingo'daki gibi haftalık ve aylık rozetler bulunur:
-
-• Haftalık rozetler: Bir hafta boyunca aralıksız kayıt, su hedefi, adım hedefi gibi başarılar
-
-• Aylık rozetler: Bir ay boyunca devam eden düzen ve büyük hedefler
-
-• Rozetler profilde ve kovan içinde sergilenir; kovan arkadaşlarıyla kutlanabilir.
-
-5.5 Kovanlar (klanlar)
-
-Kovanlar, Clash of Clans'taki klan mantığına benzer şekilde çalışır:
-
-• Üye sınırı: Bir kovanda en fazla 15 kişi olur.
-
-• Kovan kurma: Kovanı, en az 1 haftalık streak'i olan kullanıcılar ya da admin kurabilir. Kovanı silme yetkisi de kurucuda ve admindedir.
-
-• Katılım şartı: Kurucu, yeni üyeler için istediği streak puanını belirleyebilir. Böylece kovanın düzeyi ve disiplini kurucunun elindedir.
-
-• Kovan sohbeti: Her üye kovan sohbetine yazı ve fotoğraf yükleyebilir. Öğün fotoğrafları, skorlar, rozetler, egzersiz ipuçları ve motivasyon mesajları burada paylaşılır.
-
-• Ortak bal: Üyelerin günlük hücreleri toplanarak kovanın ortak ilerlemesi oluşur.
-
-5.6 Aile ve arkadaş kovanları
-
-Kovanlar yabancılarla yarışmak için değil, tanıdıklarla dayanışmak için tasarlanmıştır. Bir aile evdeki sağlık rutinini ortak bir hedefe çevirebilir; arkadaş grupları birbirini destekleyebilir.
-
-6\. Marka Kimliği
-
-• Logo: Altıgen petek yapısından esinlenen, turkuaz ve bal sarısı tonlarında modern bir tasarım; adım, su ve beslenme simgelerini barındırır.
-
-• Maskot: Spor ayakkabıları giyen, elinde akıllı cihaz tutan sempatik bir arı. Kullanıcıya rehberlik eder ve uygulamaya sıcak bir karakter kazandırır.
-
-• Arayüz: Turkuaz ve bal sarısının hâkim olduğu, kullanıcıyı yormayan, minimalist ve ferah bir tasarım.
-
-• Dil: Samimi, cesaretlendirici, yargılamayan.
-
-7\. Önerilen Teknik Mimari
-
-Aşağıdaki yapı, hackathon süresinde hızlı kurulabilecek ve güvenli çalışacak şekilde önerilmiştir:
-
-• Kimlik doğrulama: Anonim oturum ile başlanır, kullanıcı e-posta girince aynı hesap kalıcı hesaba bağlanır. Böylece anonim günün verisi kaybolmaz.
-
-• Veritabanı: Kullanıcı profilleri, günlük kayıtlar, streak, rozetler, kovanlar ve sohbet mesajları bulut veritabanında tutulur.
-
-• Dosya depolama: Kovan sohbetindeki fotoğraflar için.
-
-• Yapay zekâ katmanı: Gemini API çağrısı sunucu tarafında yapılır. API anahtarı uygulama kodunun içine gömülmez; çünkü uygulama koduna gömülen anahtar herkes tarafından görülebilir ve kötüye kullanılabilir. Uygulama yalnızca sunucudan hazırlanan planı alır.
-
-• İstemci: Mobilde çalışan bir web uygulaması (ana ekrana eklenebilir) ya da Flutter ile yazılmış bir mobil uygulama. İkisi de APK'ya dönüştürülebilir.
-
-8\. Gizlilik, Güven ve Sorumluluk
-
-Yaş, cinsiyet ve sağlık verileri hassas bilgilerdir. Bu nedenle:
-
-• Kayıt ekranında hangi verilerin toplandığı ve neden toplandığı açıkça yazılır; kullanıcıdan açık onay alınır.
-
-• Yaş ve cinsiyet yalnızca spor ve beslenme önerilerini uygun hâle getirmek için kullanılır.
-
-• Yapay zekâ önerilerinin yanında "Bu öneriler genel bilgilendirme amaçlıdır, tıbbi tavsiye yerine geçmez" uyarısı bulunur.
-
-• Kovan sohbetindeki fotoğraflar için raporlama ve içerik kaldırma yöntemi planlanır; kovan yöneticisi uygunsuz içeriği silebilir.
-
-• Önerilerde kilo verme baskısı ya da sağlıksız beslenme teşviki yapılmaz.
-
-9\. Rekabet Avantajı
-
-1\.  Bireysellikten kolektif başarıya: Kullanıcı yalnız kendi hedefini değil, kovanın ortak başarısını da kovalar.
-
-2\.  Samimi çevre: Yabancılarla sıralama yarışı yerine aile ve arkadaşlarla dayanışma.
-
-3\.  Sürtünmesiz başlangıç: Hesap açmadan değeri gösteren anonim ilk gün.
-
-4\.  Kişisel gün sonu planı: Her gün, kişinin kendi verisine ve profiline göre hazırlanan öneri.
-
-5\.  Bütüncül yaklaşım: Adım, su ve beslenme tek çatı altında, karmaşık menüler olmadan.
-
-6\.  Oyun alışkanlığı: Streak, rozet ve klan mantığı kullanıcıyı her gün geri getirir.
-
-10\. Hackathon için MVP Kapsamı
-
-Süre kısıtlı olduğundan önerilen öncelik sırası:
-
-Birinci öncelik (demoyu ayakta tutan çekirdek)
-
-• Anonim başlangıç ve günlük veri girişi
-
-• "Günü kaydet" ile hesap oluşturma ve onay bildirimi
-
-• Gemini ile ertesi gün planı
-
-• Streak sayacı
-
-İkinci öncelik
-
-• Haftalık ve aylık rozetler
-
-• Kovan kurma (en fazla 15 üye, streak şartı)
-
-• Kovan sohbeti (yazı)
-
-Üçüncü öncelik (zaman kalırsa)
-
-• Sohbette fotoğraf paylaşımı
-
-• Kurucunun katılım için streak şartı koyması
-
-• Maskotun animasyonları ve ek rozet çeşitleri
-
-11\. Yol Haritası
-
-• Şimdi: Çalışan ilk prototip (günlük takip, petek hücreleri, örnek kovan, rozetler) hazır.
-
-• Hackathon: Hesap akışı, yapay zekâ planı, streak kaydı ve kovanlar.
-
-• Sonrası: Fotoğraflı kovan sohbeti, bildirimler, giyilebilir cihaz ve sağlık verisi entegrasyonu, mobil mağaza yayını.
-
-12\. Riskler ve Önlemler
-
-• API anahtarı güvenliği: Anahtar sunucuda saklanır, istemciye verilmez.
-
-• Hassas veri: Açık onay, sınırlı kullanım ve minimum veri toplama.
-
-• Sohbette uygunsuz içerik: Raporlama, silme yetkisi ve basit moderasyon kuralları.
-
-• Yapay zekâ hataları: Önerilerde tıbbi tavsiye uyarısı, ölçülü ve güvenli öneri tonu.
-
-• Kısa süre: MVP'yi çekirdek akışa odaklayarak sınırlamak.
-
-13\. Kapanış
-
-HabitHive, sağlıklı yaşamı bireysel bir görev olmaktan çıkarıp ortak bir alışkanlığa dönüştürür. Önce denetleyen değil, destekleyen bir uygulama olmayı; sayıları sadece göstermeyi değil, onlardan kişiye özel bir yol çıkarmayı hedefler. Tıpkı bir kovandaki arılar gibi: her biri küçük, hepsi birlikte güçlü.
-
+APK `android/app/build/outputs/apk/debug/app-debug.apk` konumuna yazılır. Önizleme sürümünde giriş ve bulut kayıtları kapalıdır. Firebase'e bağlı APK için gerçek web yapılandırmasıyla üretim derlemesi yapılmalıdır.

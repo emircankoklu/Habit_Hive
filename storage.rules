@@ -1,0 +1,35 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function ownsUser(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isHiveMember(hiveId) {
+      let hive = firestore.get(/databases/(default)/documents/hives/$(hiveId));
+      return request.auth != null
+        && hive.data.siliniyor != true
+        && hive.data.uyeler.hasAny([request.auth.uid]);
+    }
+
+    match /hives/{hiveId}/messages/{messageId}/photo.jpg {
+      allow read: if isHiveMember(hiveId);
+      allow create: if isHiveMember(hiveId)
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow update, delete: if false;
+    }
+
+    match /users/{uid}/avatar.jpg {
+      allow read: if ownsUser(uid);
+      allow create, update: if ownsUser(uid)
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
+      allow delete: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

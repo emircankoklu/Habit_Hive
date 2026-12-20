@@ -1,0 +1,19 @@
+{
+  "name": "HabitHive",
+  "short_name": "HabitHive",
+  "description": "Küçük alışkanlıklar, büyük kovan.",
+  "lang": "tr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#effbf8",
+  "theme_color": "#effbf8",
+  "icons": [
+    {
+      "src": "/icons/hive.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
