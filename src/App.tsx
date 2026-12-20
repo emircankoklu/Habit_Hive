@@ -22,8 +22,11 @@ import { FirebaseError } from 'firebase/app';
 import {
   collection,
   doc,
+  getDoc,
   onSnapshot,
   query,
+  serverTimestamp,
+  setDoc,
   where,
   type DocumentData,
 } from 'firebase/firestore';
@@ -50,6 +53,7 @@ const EMPTY_DAY: DailyData = { adim: 0, su: 0, ogun: 0 };
 const GOALS: DailyData = { adim: 8_000, su: 8, ogun: 3 };
 const MAX_DAILY_MEALS = 6;
 const previewMode = import.meta.env.VITE_PREVIEW_MODE === 'true';
+const sparkDemoMode = import.meta.env.VITE_SPARK_MODE !== 'false';
 const tabs: { key: TabKey; label: string; icon: string }[] = [
   { key: 'today', label: 'Bugün', icon: '☀️' },
   { key: 'hive', label: 'Kovan', icon: '🐝' },
@@ -85,6 +89,22 @@ function getWeekStartKey(dayKey: string): string {
 function getNextDayKey(dayKey: string): string {
   const [year, month, day] = dayKey.split('-').map(Number);
   return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+}
+
+function getPreviousDayKey(dayKey: string): string {
+  const [year, month, day] = dayKey.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
+}
+
+function calculateLocalStreak(dayKeys: string[], todayKey: string): number {
+  const savedDays = new Set(dayKeys);
+  let dayKey = savedDays.has(todayKey) ? todayKey : getPreviousDayKey(todayKey);
+  let streak = 0;
+  while (savedDays.has(dayKey)) {
+    streak += 1;
+    dayKey = getPreviousDayKey(dayKey);
+  }
+  return streak;
 }
 
 function toDailyData(data: DocumentData | undefined): DailyData {
@@ -263,6 +283,7 @@ function ProfilePage({
   todayData,
   previewMode: isPreview,
   storageAvailable,
+  sparkDemoMode: isSparkDemo,
   onThemeChange,
   onRegister,
   onAvatarSelected,
@@ -277,6 +298,7 @@ function ProfilePage({
   todayData: DailyData;
   previewMode: boolean;
   storageAvailable: boolean;
+  sparkDemoMode: boolean;
   onThemeChange: (theme: Theme) => void;
   onRegister: () => void;
   onAvatarSelected: (file: File) => void;
@@ -288,7 +310,7 @@ function ProfilePage({
   const [loginBusy, setLoginBusy] = useState(false);
   const hasAccount = Boolean(user && !user.isAnonymous);
   const canUploadAvatar = Boolean(
-    user && !user.isAnonymous && storageAvailable && !isPreview,
+    user && !user.isAnonymous && storageAvailable && !isPreview && !isSparkDemo,
   );
 
   async function submitLogin(event: FormEvent<HTMLFormElement>) {
@@ -362,6 +384,8 @@ function ProfilePage({
         <p className="profile-help">
           {!user || user.isAnonymous
             ? 'Fotoğraf eklemek için önce hesabını oluştur veya giriş yap.'
+            : isSparkDemo
+              ? 'Fotoğraf yükleme, ücretsiz demo sürümünde kapalı.'
             : !storageAvailable
               ? 'Fotoğraf yüklemek için Firebase Storage bağlantısı gerekir.'
               : 'JPEG, PNG veya WebP · en fazla 5 MB · yüklemeden önce küçültülür.'}
@@ -391,7 +415,7 @@ function ProfilePage({
           <h2>Giriş ve hesap</h2>
           <p>Önizleme modunda hesap işlemleri kapalı. Firebase yapılandırmalı sürümde giriş yapabilirsin.</p>
         </section>
-      ) : hasAccount ? (
+      ) : hasAccount && profile ? (
         <section className="profile-card profile-account">
           <div>
             <p className="eyebrow">HESAP ERİŞİMİ</p>
@@ -413,6 +437,17 @@ function ProfilePage({
             type="button"
           >
             Oturumu kapat
+          </button>
+        </section>
+      ) : hasAccount ? (
+        <section className="profile-card profile-account">
+          <div>
+            <p className="eyebrow">HESABIN HAZIR</p>
+            <h2>Profilini tamamla</h2>
+            <p>Hesabın açılmış; profil bilgilerini ve bugünkü ilerlemeni tamamlayalım.</p>
+          </div>
+          <button className="primary-button profile-login-button" onClick={onRegister} type="button">
+            Profil bilgilerini tamamla
           </button>
         </section>
       ) : (
@@ -582,11 +617,13 @@ function ProgressCard({
 function RegistrationDialog({
   busy,
   error,
+  sparkDemoMode: isSparkDemo,
   onClose,
   onSubmit,
 }: {
   busy: boolean;
   error: string;
+  sparkDemoMode: boolean;
   onClose: () => void;
   onSubmit: (data: CompleteProfileInput & { email: string; password: string }) => Promise<void>;
 }) {
@@ -683,7 +720,9 @@ function RegistrationDialog({
             <span>
               Bu uygulama bir hackathon kapsamında geliştirilmektedir ve girdiğim tüm veriler kaydedilecektir.
               Yaş ve cinsiyet bilgilerim yalnızca spor ve beslenme önerilerini uygun hâle getirmek için kullanılacaktır.
-              Günü kaydettiğimde yaş, cinsiyet ve günlük takip değerlerim yarının planını oluşturmak için Google Gemini hizmetine gönderilebilir.
+              {isSparkDemo
+                ? ' Ücretsiz demo sürümünde bu bilgiler Google Gemini hizmetine gönderilmez.'
+                : ' Günü kaydettiğimde yaş, cinsiyet ve günlük takip değerlerim yarının planını oluşturmak için Google Gemini hizmetine gönderilebilir.'}
             </span>
           </label>
           {(formError || error) && <p className="form-error" role="alert">{formError || error}</p>}
@@ -700,9 +739,11 @@ function RegistrationDialog({
 function SoonPage({
   activeTab,
   onBack,
+  sparkDemoMode = false,
 }: {
   activeTab: Exclude<TabKey, 'today' | 'profile'>;
   onBack: () => void;
+  sparkDemoMode?: boolean;
 }) {
   const tab = tabs.find((item) => item.key === activeTab);
   return (
@@ -714,7 +755,11 @@ function SoonPage({
       </div>
       <p className="eyebrow">KOVANIMIZ BÜYÜYOR</p>
       <h1>{tab?.label} yakında</h1>
-      <p>Bu alanı birlikte güzelleştireceğiz. Şimdilik bugün attığın küçük adımlara odaklan.</p>
+      <p>
+        {sparkDemoMode
+          ? 'Bu özellik sunucu veya fotoğraf depolama gerektiriyor. Ücretsiz demo sürümünde profilin ve günlük takibin çalışıyor; diğer özellikleri daha sonra ekleyebiliriz.'
+          : 'Bu alanı birlikte güzelleştireceğiz. Şimdilik bugün attığın küçük adımlara odaklan.'}
+      </p>
       <button className="secondary-button" type="button" onClick={onBack}>
         Bugün'e dön
       </button>
@@ -728,6 +773,7 @@ function App() {
   const [authError, setAuthError] = useState('');
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [todayData, setTodayData] = useState<DailyData>(EMPTY_DAY);
+  const [savedDayKeys, setSavedDayKeys] = useState<string[]>([]);
   const [todayPlan, setTodayPlan] = useState<StoredPlan | null>(null);
   const [badges, setBadges] = useState<BadgeProgress[]>([]);
   const [newBadges, setNewBadges] = useState<string[]>([]);
@@ -747,7 +793,9 @@ function App() {
   const anonymousSignInStarted = useRef(false);
   const timeZone = useMemo(getTimeZone, []);
   const [todayKey, setTodayKey] = useState(() => getLocalDayKey(new Date(), timeZone));
-  const currentStreak = profile?.streak.güncel ?? 0;
+  const currentStreak = sparkDemoMode
+    ? calculateLocalStreak(savedDayKeys, todayKey)
+    : profile?.streak.güncel ?? 0;
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -810,7 +858,7 @@ function App() {
     let active = true;
     setAvatarPhoto(null);
     setAvatarError('');
-    if (!user || user.isAnonymous || !storage || previewMode) {
+    if (!user || user.isAnonymous || !storage || previewMode || sparkDemoMode) {
       return () => {
         active = false;
       };
@@ -834,7 +882,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [storage, user?.isAnonymous, user?.uid]);
+  }, [sparkDemoMode, storage, user?.isAnonymous, user?.uid]);
 
   useEffect(() => {
     if (!user || !authReady || !db) {
@@ -850,7 +898,26 @@ function App() {
   }, [authReady, todayKey, user]);
 
   useEffect(() => {
-    if (!user || !authReady || !db || previewMode) {
+    if (!user || !authReady || !db) {
+      setSavedDayKeys([]);
+      return;
+    }
+    setSavedDayKeys([]);
+    return onSnapshot(
+      collection(db, 'users', user.uid, 'days'),
+      (snapshot) => {
+        setSavedDayKeys(
+          snapshot.docs
+            .filter((day) => day.data().kaydedildi === true)
+            .map((day) => day.id),
+        );
+      },
+      (error) => setNotice(getErrorMessage(error)),
+    );
+  }, [authReady, user]);
+
+  useEffect(() => {
+    if (!user || !authReady || !db || previewMode || sparkDemoMode) {
       setTodayPlan(null);
       return;
     }
@@ -860,10 +927,10 @@ function App() {
       (snapshot) => setTodayPlan(toStoredPlan(snapshot.data())),
       (error) => setNotice(getErrorMessage(error)),
     );
-  }, [authReady, todayKey, user]);
+  }, [authReady, sparkDemoMode, todayKey, user]);
 
   useEffect(() => {
-    if (!user || !authReady || !db || previewMode) {
+    if (!user || !authReady || !db || previewMode || sparkDemoMode) {
       setBadges([]);
       return;
     }
@@ -883,7 +950,7 @@ function App() {
       },
       (error) => setNotice(getErrorMessage(error)),
     );
-  }, [authReady, todayKey, user]);
+  }, [authReady, sparkDemoMode, todayKey, user]);
 
   useEffect(() => {
     if (!notice) {
@@ -902,7 +969,22 @@ function App() {
     }));
   }
 
-  async function saveCurrentDay(): Promise<SaveDayResult> {
+  async function saveCurrentDay(): Promise<SaveDayResult | null> {
+    if (sparkDemoMode) {
+      if (!db || !user) {
+        throw new Error('Oturum veya Firestore bağlantısı hazır değil.');
+      }
+      await setDoc(doc(db, 'users', user.uid, 'days', todayKey), {
+        ...todayData,
+        kaydedildi: true,
+        kayitZamani: serverTimestamp(),
+        zamanDilimi: timeZone,
+      });
+      setSavedDayKeys((current) =>
+        current.includes(todayKey) ? current : [...current, todayKey],
+      );
+      return null;
+    }
     return saveDay({ ...todayData, zamanDilimi: timeZone });
   }
 
@@ -924,19 +1006,29 @@ function App() {
     setSaving(true);
     try {
       const result = await saveCurrentDay();
-      setTodayPlan({
-        gunKey: result.gunKey,
-        yarinGun: getNextDayKey(result.gunKey),
-        plan: result.plan,
-        kaynak: result.planKaynak,
-        durum: 'hazir',
-      });
-      setNewBadges(result.yeniRozetler);
-      setNotice(
-        result.yeniRozetler.length > 0
-          ? `Günün kaydedildi! Yeni rozet: ${result.yeniRozetler.join(', ')} 🎉`
-          : `Günün kaydedildi! Serin ${result.streak.güncel} gün oldu. 🌼`,
-      );
+      if (result) {
+        setTodayPlan({
+          gunKey: result.gunKey,
+          yarinGun: getNextDayKey(result.gunKey),
+          plan: result.plan,
+          kaynak: result.planKaynak,
+          durum: 'hazir',
+        });
+        setNewBadges(result.yeniRozetler);
+        setNotice(
+          result.yeniRozetler.length > 0
+            ? `Günün kaydedildi! Yeni rozet: ${result.yeniRozetler.join(', ')} 🎉`
+            : `Günün kaydedildi! Serin ${result.streak.güncel} gün oldu. 🌼`,
+        );
+      } else {
+        const streak = calculateLocalStreak(
+          savedDayKeys.includes(todayKey) ? savedDayKeys : [...savedDayKeys, todayKey],
+          todayKey,
+        );
+        setTodayPlan(null);
+        setNewBadges([]);
+        setNotice(`Günün hesabına kaydedildi! Serin ${streak} gün oldu. 🌼`);
+      }
     } catch (error) {
       setNotice(getErrorMessage(error));
     } finally {
@@ -964,33 +1056,69 @@ function App() {
         await currentUser.getIdToken(true);
       }
 
-      await completeProfile({
-        ad: data.ad,
-        yas: data.yas,
-        cinsiyet: data.cinsiyet,
-        onaylandi: data.onaylandi,
-      });
+      if (!db) {
+        throw new Error('Firestore bağlantısı hazır değil. Biraz sonra yeniden dene.');
+      }
+      const profileRef = doc(db, 'users', currentUser.uid);
+      if (sparkDemoMode) {
+        const existingProfile = await getDoc(profileRef);
+        const profileFields = {
+          ad: data.ad,
+          yas: data.yas,
+          cinsiyet: data.cinsiyet,
+          onaylandi: data.onaylandi,
+        };
+        if (existingProfile.exists()) {
+          await setDoc(profileRef, profileFields, { merge: true });
+        } else {
+          await setDoc(profileRef, {
+            ...profileFields,
+            onayTarihi: serverTimestamp(),
+          });
+        }
+      } else {
+        await completeProfile({
+          ad: data.ad,
+          yas: data.yas,
+          cinsiyet: data.cinsiyet,
+          onaylandi: data.onaylandi,
+        });
+      }
       const result = await saveCurrentDay();
       setProfile({
         ad: data.ad,
         yas: data.yas,
         cinsiyet: data.cinsiyet,
         admin: false,
-        streak: result.streak,
+        streak: {
+          güncel: calculateLocalStreak(
+            savedDayKeys.includes(todayKey) ? savedDayKeys : [...savedDayKeys, todayKey],
+            todayKey,
+          ),
+          enUzun: 0,
+          sonKayitGunu: todayKey,
+        },
       });
-      setTodayPlan({
-        gunKey: result.gunKey,
-        yarinGun: getNextDayKey(result.gunKey),
-        plan: result.plan,
-        kaynak: result.planKaynak,
-        durum: 'hazir',
-      });
-      setNewBadges(result.yeniRozetler);
+      if (result) {
+        setTodayPlan({
+          gunKey: result.gunKey,
+          yarinGun: getNextDayKey(result.gunKey),
+          plan: result.plan,
+          kaynak: result.planKaynak,
+          durum: 'hazir',
+        });
+        setNewBadges(result.yeniRozetler);
+      } else {
+        setTodayPlan(null);
+        setNewBadges([]);
+      }
       setRegisterOpen(false);
       setNotice(
-        result.yeniRozetler.length > 0
-          ? `Hoş geldin, ${data.ad}! Yeni rozet: ${result.yeniRozetler.join(', ')} 🎉`
-          : `Hoş geldin, ${data.ad}! Bugünün kaydedildi. 🐝`,
+        result
+          ? result.yeniRozetler.length > 0
+            ? `Hoş geldin, ${data.ad}! Yeni rozet: ${result.yeniRozetler.join(', ')} 🎉`
+            : `Hoş geldin, ${data.ad}! Bugünün kaydedildi. 🐝`
+          : `Hoş geldin, ${data.ad}! Profilin ve bugünün kaydedildi. 🐝`,
       );
     } catch (error) {
       setRegisterError(getErrorMessage(error));
@@ -1000,7 +1128,7 @@ function App() {
   }
 
   async function handleAvatarSelected(file: File) {
-    if (!user || user.isAnonymous || !storage) {
+    if (!user || user.isAnonymous || !storage || sparkDemoMode) {
       setAvatarError('Profil fotoğrafı yüklemek için giriş yapmalısın.');
       return;
     }
@@ -1079,6 +1207,11 @@ function App() {
         {previewMode && (
           <div className="connection-banner connection-banner--preview" role="status">
             Önizleme APK’sı · veriler kaydedilmez
+          </div>
+        )}
+        {sparkDemoMode && !previewMode && (
+          <div className="connection-banner connection-banner--preview" role="status">
+            Ücretsiz demo · profil ve günlük kayıtlar hesabına kaydedilir. Sunucu ve fotoğraf özellikleri şimdilik kapalı.
           </div>
         )}
         {authError && (
@@ -1178,7 +1311,8 @@ function App() {
             avatarUploading={avatarUploading}
             todayData={todayData}
             previewMode={previewMode}
-            storageAvailable={Boolean(storage)}
+            storageAvailable={Boolean(storage) && !sparkDemoMode}
+            sparkDemoMode={sparkDemoMode}
             onThemeChange={setTheme}
             onRegister={() => {
               setRegisterError('');
@@ -1187,6 +1321,8 @@ function App() {
             onAvatarSelected={(file) => void handleAvatarSelected(file)}
             onLogout={() => void handleLogout()}
           />
+        ) : sparkDemoMode ? (
+          <SoonPage activeTab={activeTab} onBack={() => setActiveTab('today')} sparkDemoMode />
         ) : activeTab === 'badges' ? (
           <Suspense fallback={<div className="feature-note">Rozetlerin açılıyor…</div>}>
             <WeekTwo
@@ -1235,6 +1371,7 @@ function App() {
         <RegistrationDialog
           busy={saving}
           error={registerError}
+          sparkDemoMode={sparkDemoMode}
           onClose={() => {
             if (!saving) {
               setRegisterOpen(false);

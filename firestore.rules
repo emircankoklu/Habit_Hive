@@ -5,6 +5,66 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function hasEmailAccount() {
+      return signedIn() && request.auth.token.email is string;
+    }
+
+    function validProfile(data) {
+      return data.keys().hasOnly([
+          'ad', 'yas', 'cinsiyet', 'onaylandi', 'onayTarihi'
+        ])
+        && data.keys().hasAll([
+          'ad', 'yas', 'cinsiyet', 'onaylandi', 'onayTarihi'
+        ])
+        && data.ad is string
+        && data.ad.size() > 0
+        && data.ad.size() <= 80
+        && data.yas is int
+        && data.yas >= 10
+        && data.yas <= 120
+        && ['kadın', 'erkek', 'belirtmek istemiyorum'].hasAny([data.cinsiyet])
+        && data.onaylandi == true
+        && data.onayTarihi == request.time;
+    }
+
+    function validProfileUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'ad', 'yas', 'cinsiyet', 'onaylandi'
+        ])
+        && request.resource.data.ad is string
+        && request.resource.data.ad.size() > 0
+        && request.resource.data.ad.size() <= 80
+        && request.resource.data.yas is int
+        && request.resource.data.yas >= 10
+        && request.resource.data.yas <= 120
+        && ['kadın', 'erkek', 'belirtmek istemiyorum']
+          .hasAny([request.resource.data.cinsiyet])
+        && request.resource.data.onaylandi == true;
+    }
+
+    function validDay(dayId, data) {
+      return dayId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.keys().hasOnly([
+          'adim', 'su', 'ogun', 'kaydedildi', 'kayitZamani', 'zamanDilimi'
+        ])
+        && data.keys().hasAll([
+          'adim', 'su', 'ogun', 'kaydedildi', 'kayitZamani', 'zamanDilimi'
+        ])
+        && data.adim is int
+        && data.adim >= 0
+        && data.adim <= 100000
+        && data.su is int
+        && data.su >= 0
+        && data.su <= 30
+        && data.ogun is int
+        && data.ogun >= 0
+        && data.ogun <= 6
+        && data.kaydedildi == true
+        && data.kayitZamani == request.time
+        && data.zamanDilimi is string
+        && data.zamanDilimi.size() <= 100;
+    }
+
     function isAdmin() {
       return signedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
@@ -32,11 +92,20 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
-      allow write: if false;
+      allow create: if hasEmailAccount()
+        && request.auth.uid == uid
+        && validProfile(request.resource.data);
+      allow update: if hasEmailAccount()
+        && request.auth.uid == uid
+        && validProfileUpdate();
+      allow delete: if false;
 
       match /days/{dayId} {
         allow read: if signedIn() && request.auth.uid == uid;
-        allow write: if false;
+        allow create, update: if hasEmailAccount()
+          && request.auth.uid == uid
+          && validDay(dayId, request.resource.data);
+        allow delete: if false;
       }
 
       match /plans/{planId} {

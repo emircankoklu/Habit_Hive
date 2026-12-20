@@ -5,8 +5,8 @@ HabitHive; adım, su ve öğün takibini arı kovanından ilham alan sosyal öze
 ## Özellikler
 
 - Anonim başlangıç, 8.000 adım / 8 bardak su / 3 öğün hedefleri ve günde en fazla 6 öğün kaydı
-- E-posta hesabına bağlanınca aynı kullanıcı kimliğini koruyan bulut kaydı
-- Kullanıcının saat dilimine göre günlük kayıt ve sunucuda hesaplanan seri
+- E-posta hesabına bağlanınca aynı kullanıcı kimliğini koruyan profil ve günlük kayıtlar
+- Kullanıcının saat dilimine göre günlük kayıt ve kaydedilmiş günlerden hesaplanan seri
 - Günü kaydedince Gemini ile ertesi gün önerisi; 10 saniyelik istek sınırı ve güvenli şablon yedeği
 - Pazartesi-pazar ve takvim ayına göre sunucuda hesaplanıp saklanan rozetler
 - En fazla 15 üyeli kovanlar; sunucuda doğrulanan seri eşiği, davet kodu ve ortak bal göstergesi
@@ -90,6 +90,12 @@ npm run dev
 
 Vite'ın verdiği adresi (genellikle `http://localhost:5173`) aç. Emülatör panosu `http://127.0.0.1:4000` adresindedir. `demo-habithive` demo proje kimliği kullanılır; uygulama gerçek Firebase verisine bağlanmaz.
 
+## Spark ücretsiz demo modu
+
+`VITE_SPARK_MODE=true` (varsayılan) ile profil ve günlük kayıtlar doğrudan kullanıcının kendi Firestore belgelerine kaydedilir. Kurallar e-posta hesabı, zorunlu onay, profil alanları ve günlük değer aralıklarını doğrular; kullanıcı başka bir hesaba yazamaz. Seri, saklanan günlerden istemcide hesaplanır ve sunucu tarafından doğrulanmış kabul edilmemelidir. Sunucuya bağlı Gemini planı, rozet, kovan/sohbet ve Storage fotoğraf özellikleri bu modda kapalıdır.
+
+Bu mod hackathon demosunda temel kullanıcı akışını gerçek Firebase Auth ve Firestore ile göstermeyi sağlar; uygulamanın özgün sunucu tarafı güvenlik garantisinin yerine geçmez. `VITE_SPARK_MODE=false` yalnızca Cloud Functions dağıtılmış ve Storage kullanılabilir durumdaysa seçilmelidir. Blaze'e geçmeden önce ücret ve faturalandırma onayını hesap sahibi vermelidir.
+
 ## Gemini anahtarını güvenli ekleme
 
 Gemini anahtarı yalnızca `saveDay` Cloud Function'ına bağlanan Firebase Secret Manager gizli değişkenidir. Anahtarı `VITE_...` değişkeni, `.env.local`, istemci kodu veya APK içine koyma.
@@ -132,7 +138,7 @@ Gemini isteği yaş, cinsiyet, bugünkü adım/su/öğün değerleri ve son üç
 - Storage `users/{uid}/avatar.jpg`: yalnızca ilgili kullanıcının okuyup JPEG profil fotoğrafı yükleyebildiği dosya
 - Storage `hives/{hiveId}/messages/{messageId}/photo.jpg`: kovan üyelerinin yüklediği görsel
 
-Profil, gün, plan ve rozet belgeleri istemciden yazılamaz. Seri ve rozetler sunucu tarafından hesaplanır. Kovan oluşturma, katılma, minimum seri güncelleme, ayrılma, silme ve moderasyon işlemleri callable Cloud Functions üzerinden doğrulanır. Kovan mesajı oluşturma ve rapor kaydı Firestore kurallarıyla sınırlandırılır. Profil fotoğrafı yalnızca sahibinin hesabıyla, kovan görselleri ise yalnızca kovan üyelerince okunabilir; paylaşılabilir indirme URL'si üretilmez. Fotoğraf yüklemek için Firebase Storage etkin olmalıdır.
+Spark demo modunda kullanıcı yalnızca kendi onaylanmış profilini ve sınırları doğrulanan günlük değerlerini yazabilir; seri, istemcide bu günlük kayıtlardan hesaplanır. Sunucu modu kullanıldığında profil/gün/plan/rozet belgeleri istemciden yazılmaz; seri, rozet ve kovan işlemleri callable Cloud Functions ile doğrulanır. Kovan mesajı ve raporu Firestore kurallarıyla sınırlandırılır. Profil fotoğrafı yalnızca sahibinin hesabıyla, kovan görselleri ise yalnızca kovan üyelerince okunabilir; paylaşılabilir indirme URL'si üretilmez. Fotoğraf yüklemek için Firebase Storage etkin olmalıdır.
 
 Yönetici işareti (`users/{uid}.admin`) varsayılan olarak `false` olur. Gerçek yöneticiler bu alanı yalnızca güvenilir Admin SDK ortamından ayarlamalıdır; uygulama istemcisi bu alanı değiştiremez.
 
@@ -157,7 +163,7 @@ Firestore ve Storage güvenlik kuralları testleri emülatörleri geçici olarak
 npm run test:rules
 ```
 
-İki kural test dosyası aynı emülatör veritabanını paylaştığından test komutu dosyaları paralel çalıştırmaz. Testler başka kullanıcının profil/plan/rozet/kovan/sohbet/fotoğraf erişimini, avatarın yalnızca sahibi tarafından okunup yüklenmesini, istemciden özel belge yazımını, mesaj sınırını, görsel MIME türünü ve 5 MB sınırını doğrular.
+İki kural test dosyası aynı emülatör veritabanını paylaştığından test komutu dosyaları paralel çalıştırmaz. Testler profil onayı ve alan sınırlarını, anonim kullanıcının profil yazamamasını, kullanıcıların yalnızca kendi günlük değerlerini yazmasını, sunucuya özel alanları değiştirememesini ve kovan/sohbet erişimini doğrular.
 
 ### Bölüm bazında elle deneme senaryoları
 
@@ -165,15 +171,16 @@ npm run test:rules
 - **Rozet:** Pazartesi-pazar yedi günlük kayıt, haftada 5 su hedefi günü, haftada 5 adım hedefi günü, 30 günlük seri ve ay içinde 20 tam petek gününü ayrı ayrı dene. Eşik altındaki ilerlemenin kilitli gösterildiğini, eşikte kazanıldığını doğrula.
 - **Kovan:** 7 günlük serisi olmayan hesapla oluşturmayı dene; reddedilmelidir. 7 günlük serili hesapla kovan kur, minimum seri belirle, davet koduyla eşik altı ve eşik üstü kullanıcıyı dene. Aynı kovana eşzamanlı katılımda üye sayısının 15'i aşmadığını ve sonraki katılımın reddedildiğini doğrula. Kurucunun ayrılmasıyla liderliğin kalan ilk üyeye geçtiğini, kurucu/yöneticinin silme yetkisini kontrol et.
 - **Sohbet:** 500 karakterlik ve 501 karakterlik mesaj, metinsiz fotoğraf mesajı, görsel olmayan dosya ve 5 MB üzeri dosyayı dene. Fotoğrafın yükleme öncesi 1.280 piksele küçüldüğünü, üye olmayanın okuma/yüklemesinin reddedildiğini, mesaj sahibinin ve kovan kurucusunun silebildiğini, her mesajın bildirilebildiğini doğrula.
+- **Spark demo:** Gerçek Firebase ile e-posta hesabı oluştur, profili kaydet, adım/su/öğün değerlerini artırıp kaydet ve uygulamayı yeniden açınca aynı hesaptaki verilerin geldiğini doğrula.
 
 ## Gerçek Firebase bağlantısı ve APK
 
-Gerçek Firebase için `.env.local` değerlerini kendi Firebase web yapılandırmanla doldur; `VITE_USE_EMULATORS=false` ve `VITE_PREVIEW_MODE=false` ayarla. Firebase Console'da servisleri etkinleştirip kuralları ve Functions'ı dağıttıktan sonra uygulama buluta bağlanır. Firebase web API yapılandırması istemcide görünür; servis hesabı JSON'u ve Gemini anahtarı istemciye eklenmez.
+Gerçek Firebase için `.env.local` değerlerini kendi Firebase web yapılandırmanla doldur; `VITE_USE_EMULATORS=false` ve `VITE_PREVIEW_MODE=false` ayarla. Spark demo modu için `VITE_SPARK_MODE=true` bırak; yalnızca Blaze ve Cloud Functions/Storage kurulumundan sonra `false` yap. Firebase web API yapılandırması istemcide görünür; servis hesabı JSON'u ve Gemini anahtarı istemciye eklenmez.
 
-Android önizlemesi için `.env.local` içinde `VITE_PREVIEW_MODE=true` ve `VITE_USE_EMULATORS=false` seçip:
+Firebase'e bağlı Spark demo APK'sı için gerçek web yapılandırmasını, `VITE_PREVIEW_MODE=false`, `VITE_USE_EMULATORS=false` ve `VITE_SPARK_MODE=true` ayarla. Sonra:
 
 ```powershell
 npm run android:apk
 ```
 
-APK `android/app/build/outputs/apk/debug/app-debug.apk` konumuna yazılır. Önizleme sürümünde giriş ve bulut kayıtları kapalıdır. Firebase'e bağlı APK için gerçek web yapılandırmasıyla üretim derlemesi yapılmalıdır.
+APK `android/app/build/outputs/apk/debug/app-debug.apk` konumuna yazılır. Tamamen çevrimdışı önizleme gerekiyorsa `VITE_PREVIEW_MODE=true` kullan; bu sürümde giriş ve bulut kayıtları kapalıdır.

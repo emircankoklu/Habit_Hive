@@ -99,11 +99,125 @@ describe('Firestore kullanıcı verisi kuralları', () => {
     await assertFails(getDoc(doc(db, 'users/owner/badges/weekly-water_2026-07-13')));
   });
 
-  it('profil, seri, gün, plan ve rozet belgeleri istemciden yazılamaz', async () => {
+  it('e-posta hesabı yalnızca kendi onaylanmış profilini oluşturabilir', async () => {
+    const db = environment.authenticatedContext('new-user', {
+      email: 'new-user@example.test',
+    }).firestore();
+
+    await assertSucceeds(
+      setDoc(doc(db, 'users/new-user'), {
+        ad: 'Yeni Arı',
+        yas: 22,
+        cinsiyet: 'belirtmek istemiyorum',
+        onaylandi: true,
+        onayTarihi: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(db, 'users/other-user'), {
+        ad: 'Başka Arı',
+        yas: 22,
+        cinsiyet: 'belirtmek istemiyorum',
+        onaylandi: true,
+        onayTarihi: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(db, 'users/unapproved'), {
+        ad: 'Onaysız Arı',
+        yas: 22,
+        cinsiyet: 'belirtmek istemiyorum',
+        onaylandi: false,
+        onayTarihi: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(db, 'users/invalid-age'), {
+        ad: 'Genç Arı',
+        yas: 9,
+        cinsiyet: 'belirtmek istemiyorum',
+        onaylandi: true,
+        onayTarihi: serverTimestamp(),
+      }),
+    );
+  });
+
+  it('anonim kullanıcı profil oluşturamaz ve kullanıcı seri alanını değiştiremez', async () => {
+    const anonymousDb = environment.authenticatedContext('anonymous-user', {
+      firebase: { sign_in_provider: 'anonymous' },
+    }).firestore();
+    const ownerDb = environment.authenticatedContext('owner', {
+      email: 'owner@example.test',
+    }).firestore();
+
+    await assertFails(
+      setDoc(doc(anonymousDb, 'users/anonymous-user'), {
+        ad: 'Misafir Arı',
+        yas: 22,
+        cinsiyet: 'belirtmek istemiyorum',
+        onaylandi: true,
+        onayTarihi: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(ownerDb, 'users/owner'), { streak: { güncel: 99 } }, { merge: true }),
+    );
+  });
+
+  it('kullanıcı yalnızca kendi geçerli günlük verisini yazabilir', async () => {
+    const ownerDb = environment.authenticatedContext('owner', {
+      email: 'owner@example.test',
+    }).firestore();
+    const visitorDb = environment.authenticatedContext('visitor', {
+      email: 'visitor@example.test',
+    }).firestore();
+
+    await assertSucceeds(
+      setDoc(doc(ownerDb, 'users/owner/days/2026-07-15'), {
+        adim: 1000,
+        su: 1,
+        ogun: 1,
+        kaydedildi: true,
+        kayitZamani: serverTimestamp(),
+        zamanDilimi: 'Europe/Istanbul',
+      }),
+    );
+    await assertFails(
+      setDoc(doc(visitorDb, 'users/owner/days/2026-07-15'), {
+        adim: 1000,
+        su: 1,
+        ogun: 1,
+        kaydedildi: true,
+        kayitZamani: serverTimestamp(),
+        zamanDilimi: 'Europe/Istanbul',
+      }),
+    );
+    await assertFails(
+      setDoc(doc(ownerDb, 'users/owner/days/2026-07-16'), {
+        adim: 100001,
+        su: 1,
+        ogun: 1,
+        kaydedildi: true,
+        kayitZamani: serverTimestamp(),
+        zamanDilimi: 'Europe/Istanbul',
+      }),
+    );
+    await assertFails(
+      setDoc(doc(ownerDb, 'users/owner/days/2026-07-17'), {
+        adim: 1000,
+        su: 1,
+        ogun: 1,
+        streak: { güncel: 99 },
+        kaydedildi: true,
+        kayitZamani: serverTimestamp(),
+        zamanDilimi: 'Europe/Istanbul',
+      }),
+    );
+  });
+
+  it('plan ve rozet belgelerini istemci yazamaz', async () => {
     const db = environment.authenticatedContext('owner').firestore();
 
-    await assertFails(setDoc(doc(db, 'users/owner'), { streak: { güncel: 99 } }));
-    await assertFails(setDoc(doc(db, 'users/owner/days/2026-07-14'), { adim: 99_000 }));
     await assertFails(setDoc(doc(db, 'users/owner/plans/2026-07-14'), { plan: {} }));
     await assertFails(setDoc(doc(db, 'users/owner/badges/new'), { kazanildi: true }));
   });
