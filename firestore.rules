@@ -61,7 +61,7 @@ service cloud.firestore {
     function validDay(dayId, data) {
       return dayId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.keys().hasOnly([
-          'adim', 'su', 'ogun', 'kaydedildi', 'kayitZamani', 'zamanDilimi'
+          'adim', 'su', 'ogun', 'skor', 'kaydedildi', 'kayitZamani', 'zamanDilimi'
         ])
         && data.keys().hasAll([
           'adim', 'su', 'ogun', 'kaydedildi', 'kayitZamani', 'zamanDilimi'
@@ -75,6 +75,8 @@ service cloud.firestore {
         && data.ogun is int
         && data.ogun >= 0
         && data.ogun <= 6
+        && (!data.keys().hasAny(['skor'])
+          || (data.skor is int && data.skor >= 0 && data.skor <= 100))
         && data.kaydedildi == true
         && data.kayitZamani == request.time
         && data.zamanDilimi is string
@@ -140,6 +142,21 @@ service cloud.firestore {
       match /badges/{badgeId} {
         allow read: if signedIn() && request.auth.uid == uid;
         allow write: if false;
+      }
+
+      match /honeyTwin/{documentId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow write: if false;
+
+        match /simulations/{simulationId} {
+          allow read: if signedIn() && request.auth.uid == uid;
+          allow write: if false;
+
+          match /outcomes/{outcomeId} {
+            allow read: if signedIn() && request.auth.uid == uid;
+            allow write: if false;
+          }
+        }
       }
     }
 

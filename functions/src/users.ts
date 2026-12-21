@@ -1,14 +1,21 @@
-import { GoogleGenAI } from '@google/genai';
 import { FieldPath, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { db } from './admin';
 import { calculateBadgeProgress, type BadgeDay, type BadgeProgress } from './badges';
-import { createFallbackPlan, parseTomorrowPlan, type DailyMetrics, type TomorrowPlan } from './plans';
+import { requestN8nPlan } from './n8n';
+import {
+  calculateDailyScore,
+  createFallbackPlan,
+  parseTomorrowPlan,
+  type DailyMetrics,
+  type TomorrowPlan,
+} from './plans';
 import { calculateNextStreak, getDayKeyForTime, type StreakState } from './streak';
 import { requireInteger, requirePasswordAccount, requireRecord, requireText } from './validation';
 
-const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
+const N8N_WEBHOOK_URL = defineSecret('N8N_WEBHOOK_URL');
+const N8N_WEBHOOK_SECRET = defineSecret('N8N_WEBHOOK_SECRET');
 const defaultStreak: StreakState = {
   güncel: 0,
   enUzun: 0,
@@ -16,47 +23,6 @@ const defaultStreak: StreakState = {
 };
 const genders = new Set(['kadın', 'erkek', 'belirtmek istemiyorum']);
 const goals: DailyMetrics = { adim: 8_000, su: 8, ogun: 3 };
-const planResponseSchema = {
-  type: 'object',
-  properties: {
-    ozet: { type: 'string' },
-    yarinSpor: {
-      type: 'array',
-      minItems: 2,
-      maxItems: 3,
-      items: {
-        type: 'object',
-        properties: {
-          ad: { type: 'string' },
-          sure: { type: 'string' },
-          aciklama: { type: 'string' },
-        },
-        required: ['ad', 'sure', 'aciklama'],
-        additionalProperties: false,
-      },
-    },
-    beslenme: {
-      type: 'array',
-      minItems: 2,
-      maxItems: 3,
-      items: {
-        type: 'object',
-        properties: {
-          ad: { type: 'string' },
-          aciklama: { type: 'string' },
-        },
-        required: ['ad', 'aciklama'],
-        additionalProperties: false,
-      },
-    },
-    suOnerisi: { type: 'string' },
-    motivasyon: { type: 'string' },
-    uyari: { type: 'string' },
-  },
-  required: ['ozet', 'yarinSpor', 'beslenme', 'suOnerisi', 'motivasyon', 'uyari'],
-  additionalProperties: false,
-};
-
 function nextDayKey(dayKey: string): string {
   const [year, month, day] = dayKey.split('-').map(Number);
   const date = new Date(Date.UTC(year, month - 1, day + 1));
@@ -82,67 +48,6 @@ function asStreak(value: unknown): StreakState | undefined {
   };
 }
 
-function makePrompt(
-  profile: { yas: number; cinsiyet: string },
-  today: DailyMetrics,
-  recentDays: BadgeDay[],
-): string {
-  const gentle = profile.yas < 18 || today.adim < 2_000 || today.su < 2 || today.ogun === 0;
-  const summary = recentDays.map(({ gunKey, adim, su, ogun }) => ({ gunKey, adim, su, ogun }));
-  return [
-    'HabitHive için Türkçe, kısa ve cesaretlendirici bir sonraki gün planı oluştur.',
-    'Yalnızca istenen JSON şemasına uyan JSON döndür; Markdown kullanma.',
-    'Küçük ilerlemeleri kutla; yargılayan, utandıran, baskı kuran, ceza veren dil kullanma.',
-    'Kalori veya kilo hedefi, aç kalma, takviye, teşhis ya da tıbbi tavsiye verme.',
-    'Spor 2-3 madde, beslenme 2-3 madde olsun. Öneriler kısa ve genel iyi yaşam önerileri olmalı.',
-    'suOnerisi alanında sıvı tüketimini güne yaymayı öner; kişiye özel tıbbi miktar belirleme.',
-    'uyari alanında bunun tıbbi tavsiye olmadığını açıkça belirt.',
-    gentle
-      ? 'Kullanıcı reşit değil veya bugünkü verileri çok düşük: hareketi özellikle hafif ve isteğe bağlı tut; yoğun egzersiz önermeme.'
-      : 'Hareket önerilerini hafif-orta düzeyde ve isteğe bağlı tut.',
-    `Kullanıcı yaşı: ${profile.yas}; cinsiyeti: ${profile.cinsiyet}.`,
-    `Bugünkü değerler: ${JSON.stringify(today)}; hedefler: ${JSON.stringify(goals)}.`,
-    `Son 3 günün özeti: ${JSON.stringify(summary)}.`,
-  ].join('\n');
-}
-
-async function requestGeminiPlan(
-  apiKey: string,
-  age: number,
-  profile: { yas: number; cinsiyet: string },
-  today: DailyMetrics,
-  recentDays: BadgeDay[],
-): Promise<TomorrowPlan> {
-  const ai = new GoogleGenAI({ apiKey });
-  const response = await ai.models.generateContent({
-    model: 'gemini-3.8-flash',
-    contents: makePrompt(profile, today, recentDays),
-    config: {
-      responseMimeType: 'application/json',
-      responseJsonSchema: planResponseSchema,
-      maxOutputTokens: 900,
-      temperature: 0.4,
-      automaticContinuation: false,
-      abortSignal: AbortSignal.timeout(10_000),
-    },
-  });
-  const text = response.text;
-  if (!text) {
-    throw new Error('Gemini yanıtı boş döndü.');
-  }
-  let decoded: unknown;
-  try {
-    decoded = JSON.parse(text);
-  } catch {
-    throw new Error('Gemini yanıtı geçerli JSON değil.');
-  }
-  const plan = parseTomorrowPlan(decoded, age);
-  if (!plan) {
-    throw new Error('Gemini yanıtı güvenli plan şemasına uymuyor.');
-  }
-  return plan;
-}
-
 async function loadRecentDays(uid: string): Promise<BadgeDay[]> {
   const snapshot = await db
     .collection('users')
@@ -163,23 +68,24 @@ function existingPlan(
   data: Record<string, unknown> | undefined,
   age: number,
   fallback: TomorrowPlan,
-): { plan: TomorrowPlan; source: 'gemini' | 'sablon' } {
+): { plan: TomorrowPlan; source: 'n8n' | 'gemini' | 'sablon' } {
   if (!data) {
     return { plan: fallback, source: 'sablon' };
   }
   const plan = parseTomorrowPlan(data.plan, age) ?? fallback;
   return {
     plan,
-    source: data.kaynak === 'gemini' ? 'gemini' : 'sablon',
+    source:
+      data.kaynak === 'n8n' ? 'n8n' : data.kaynak === 'gemini' ? 'gemini' : 'sablon',
   };
 }
 
 async function createOrReadPlan(
   uid: string,
   dayKey: string,
-  profile: { yas: number; cinsiyet: string },
+  profile: { yas: number },
   today: DailyMetrics,
-): Promise<{ plan: TomorrowPlan; source: 'gemini' | 'sablon' }> {
+): Promise<{ plan: TomorrowPlan; source: 'n8n' | 'gemini' | 'sablon' }> {
   const planRef = db.collection('users').doc(uid).collection('plans').doc(dayKey);
   const fallback = createFallbackPlan(profile.yas, today);
   const claim = await db.runTransaction(async (transaction) => {
@@ -221,17 +127,32 @@ async function createOrReadPlan(
   }
 
   let plan = fallback;
-  let source: 'gemini' | 'sablon' = 'sablon';
+  let source: 'n8n' | 'sablon' = 'sablon';
   try {
-    const apiKey = GEMINI_API_KEY.value();
-    if (!apiKey) {
-      throw new Error('GEMINI_API_KEY gizli değişkeni tanımlı değil.');
+    const webhookUrl = N8N_WEBHOOK_URL.value();
+    const webhookSecret = N8N_WEBHOOK_SECRET.value();
+    if (!webhookUrl || !webhookSecret) {
+      throw new Error('n8n webhook adresi veya gizli anahtarı tanımlı değil.');
     }
     const recentDays = await loadRecentDays(uid);
-    plan = await requestGeminiPlan(apiKey, profile.yas, profile, today, recentDays);
-    source = 'gemini';
+    const score = calculateDailyScore(today);
+    const result = await requestN8nPlan(webhookUrl, webhookSecret, {
+      dayKey,
+      age: profile.yas,
+      today,
+      goals,
+      score,
+      recentDays: recentDays.map(({ gunKey, adim, su, ogun }) => ({
+        dayKey: gunKey,
+        adim,
+        su,
+        ogun,
+      })),
+    });
+    plan = result.plan;
+    source = 'n8n';
   } catch (error) {
-    console.error('Gemini planı üretilemedi; güvenli şablon plan kullanılacak.', error);
+    console.error('n8n planı üretilemedi; güvenli şablon plan kullanılacak.', error);
   }
 
   await planRef.set(
@@ -345,7 +266,11 @@ export const completeProfile = onCall({ region: 'europe-west1' }, async (request
 });
 
 export const saveDay = onCall(
-  { region: 'europe-west1', timeoutSeconds: 30, secrets: [GEMINI_API_KEY] },
+  {
+    region: 'europe-west1',
+    timeoutSeconds: 30,
+    secrets: [N8N_WEBHOOK_URL, N8N_WEBHOOK_SECRET],
+  },
   async (request) => {
     const uid = requirePasswordAccount(request);
     const data = requireRecord(request.data);
@@ -369,6 +294,8 @@ export const saveDay = onCall(
 
     const userRef = db.collection('users').doc(uid);
     const dayRef = userRef.collection('days').doc(gunKey);
+    const today: DailyMetrics = { adim, su, ogun };
+    const dailyScore = calculateDailyScore(today);
     let streakResult = defaultStreak;
 
     await db.runTransaction(async (transaction) => {
@@ -384,6 +311,7 @@ export const saveDay = onCall(
           adim,
           su,
           ogun,
+          skor: dailyScore,
           kaydedildi: true,
           kayitZamani: FieldValue.serverTimestamp(),
           zamanDilimi: timeZone,
@@ -396,12 +324,7 @@ export const saveDay = onCall(
     const profileSnapshot = await userRef.get();
     const profile = {
       yas: typeof profileSnapshot.get('yas') === 'number' ? profileSnapshot.get('yas') : 18,
-      cinsiyet:
-        typeof profileSnapshot.get('cinsiyet') === 'string'
-          ? profileSnapshot.get('cinsiyet')
-          : 'belirtmek istemiyorum',
     };
-    const today: DailyMetrics = { adim, su, ogun };
     const [{ plan, source }, { badges, newlyEarned }] = await Promise.all([
       createOrReadPlan(uid, gunKey, profile, today),
       updateBadges(uid, gunKey, streakResult),
@@ -411,6 +334,7 @@ export const saveDay = onCall(
       ok: true,
       gunKey,
       streak: streakResult,
+      gunlukSkor: dailyScore,
       plan,
       planKaynak: source,
       yeniRozetler: newlyEarned,

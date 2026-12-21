@@ -7,7 +7,8 @@ HabitHive; adım, su ve öğün takibini arı kovanından ilham alan sosyal öze
 - Anonim başlangıç, 8.000 adım / 8 bardak su / 3 öğün hedefleri; günlük en fazla 100.000 adım, 30 bardak su ve 6 öğün kaydı
 - E-posta hesabına bağlanınca aynı kullanıcı kimliğini koruyan profil ve günlük kayıtlar
 - Kullanıcının saat dilimine göre günlük kayıt ve kaydedilmiş günlerden hesaplanan seri
-- Günü kaydedince Gemini ile ertesi gün önerisi; 10 saniyelik istek sınırı ve güvenli şablon yedeği
+- Hedefleri eşit ağırlıkla hesaplanan 0–100 günlük skor; günü kaydedince n8n ile yarın planı ve güvenli şablon yedeği
+- Son 7/30 günlük alışkanlık özeti ve veri yeterliliğini sunucu tarafında hesaplayan HoneyTwin Behavioral Engine
 - Pazartesi-pazar ve takvim ayına göre sunucuda hesaplanıp saklanan rozetler
 - En fazla 15 üyeli kovanlar; sunucuda doğrulanan seri eşiği, davet kodu ve ortak bal göstergesi
 - Kovan üyelerine özel gerçek zamanlı sohbet; 500 karakter sınırı ve en fazla 5 MB fotoğraf
@@ -25,9 +26,14 @@ Habit_Hive/
 │   ├── src/
 │   │   ├── admin.ts
 │   │   ├── badges.ts
+│   │   ├── behavior.test.ts
+│   │   ├── behavior.ts
+│   │   ├── honeyTwin.ts
 │   │   ├── badges.test.ts
 │   │   ├── hives.ts
 │   │   ├── index.ts
+│   │   ├── n8n.ts
+│   │   ├── n8n.test.ts
 │   │   ├── plans.ts
 │   │   ├── plans.test.ts
 │   │   ├── streak.ts
@@ -35,6 +41,12 @@ Habit_Hive/
 │   │   ├── users.ts
 │   │   └── validation.ts
 │   └── package.json
+├── ml/
+│   └── honeytwin/
+│       ├── honeytwin_ml/
+│       ├── tests/
+│       ├── README.md
+│       └── requirements.txt
 ├── src/
 │   ├── App.tsx
 │   ├── WeekTwo.tsx
@@ -44,6 +56,8 @@ Habit_Hive/
 │   ├── image.ts
 │   ├── screenTime.ts
 │   └── styles.css
+├── n8n/
+│   └── habithive-daily-score-plan.json
 ├── android/
 │   └── app/src/main/java/com/habithive/app/
 │       ├── AndroidScreenTimePlugin.java
@@ -106,23 +120,25 @@ Vite'ın verdiği adresi (genellikle `http://localhost:5173`) aç. Emülatör pa
 
 ## Spark ücretsiz demo modu
 
-`VITE_SPARK_MODE=true` (varsayılan) ile profil ve günlük kayıtlar doğrudan kullanıcının kendi Firestore belgelerine kaydedilir. Kurallar e-posta hesabı, zorunlu onay, profil alanları ve günlük değer aralıklarını doğrular; kullanıcı başka bir hesaba yazamaz. Seri, saklanan günlerden istemcide hesaplanır ve sunucu tarafından doğrulanmış kabul edilmemelidir. Sunucuya bağlı Gemini planı, rozet, kovan/sohbet ve Storage fotoğraf özellikleri bu modda kapalıdır.
+`VITE_SPARK_MODE=true` (varsayılan) ile profil ve günlük kayıtlar doğrudan kullanıcının kendi Firestore belgelerine kaydedilir. Kurallar e-posta hesabı, zorunlu onay, profil alanları ve günlük değer aralıklarını doğrular; kullanıcı başka bir hesaba yazamaz. Seri ve günlük skor istemcide hesaplanır ve sunucu tarafından doğrulanmış kabul edilmemelidir. Sunucuya bağlı n8n planı, rozet, kovan/sohbet ve Storage fotoğraf özellikleri bu modda kapalıdır.
 
 Bu mod hackathon demosunda temel kullanıcı akışını gerçek Firebase Auth ve Firestore ile göstermeyi sağlar; uygulamanın özgün sunucu tarafı güvenlik garantisinin yerine geçmez. `VITE_SPARK_MODE=false` yalnızca Cloud Functions dağıtılmış ve Storage kullanılabilir durumdaysa seçilmelidir. Blaze'e geçmeden önce ücret ve faturalandırma onayını hesap sahibi vermelidir.
 
-## Gemini anahtarını güvenli ekleme
+## n8n günlük skor ve yarın planı
 
-Gemini anahtarı yalnızca `saveDay` Cloud Function'ına bağlanan Firebase Secret Manager gizli değişkenidir. Anahtarı `VITE_...` değişkeni, `.env.local`, istemci kodu veya APK içine koyma.
+Uygulama adım, su ve öğün hedeflerinin eşit ağırlıklı ortalamasını alarak günlük skoru 0–100 aralığında hesaplar; hedef üstü değerler ilgili hedefte sınırlanır. Sunucu skoru Firestore'a yazar ve n8n yanıtındaki skorla doğrular. n8n'e yaş, günlük ölçümler, hedefler ve son üç günün kısa özeti gönderilir. İçe aktarılan başlangıç workflow'u yaş ve bugünkü skorla yarın planı üretir; istersen son gün özetini de planlama adımlarına dahil edebilirsin. n8n yanıtı şemaya uymazsa veya servis erişilemezse güvenli şablon plan gösterilir; skor kaydedilmeye devam eder.
 
-1. Google AI Studio'dan Gemini API anahtarı oluştur.
-2. Proje kökünde şu komutu çalıştır:
+1. n8n Pro'da **Import from file** ile `n8n/habithive-daily-score-plan.json` dosyasını içe aktar.
+2. Webhook düğümünde **Authentication → Header Auth** seç. `X-HabitHive-Secret` başlıklı bir Header Auth credential oluştur; gizli değeri yalnızca kendi n8n ve Firebase ekranlarına gir.
+3. Workflow'u kaydedip etkinleştir ve Webhook düğümündeki **Production URL** adresini al. Uygulama webhook'a sadece Firebase Cloud Function sunucusundan bağlanır; URL veya gizli değer istemciye/APK'ya eklenmez.
+4. Proje kökünde şu komutları çalıştır; sorulduğunda Production URL'yi ve n8n credential'ında kullandığın aynı gizli değeri gir:
 
    ```powershell
-   npx firebase-tools functions:secrets:set GEMINI_API_KEY --project your-firebase-project-id
+   npx firebase-tools functions:secrets:set N8N_WEBHOOK_URL --project your-firebase-project-id
+   npx firebase-tools functions:secrets:set N8N_WEBHOOK_SECRET --project your-firebase-project-id
    ```
 
-3. CLI anahtarı sorunca terminale gir. Değer Secret Manager'da saklanır.
-4. Functions ve kuralları dağıt:
+5. Functions ve kuralları dağıt:
 
    ```powershell
    npx firebase-tools deploy --project your-firebase-project-id --only functions,firestore:rules,storage
@@ -130,23 +146,45 @@ Gemini anahtarı yalnızca `saveDay` Cloud Function'ına bağlanan Firebase Secr
 
 İlk Storage kuralları dağıtımında Firebase CLI, Storage hizmet hesabına Firestore belgelerini okuma izni vermek için onay isteyebilir. Kovan üyeliğini güvenli doğrulamak için bu izni onayla. Gerçek projede Cloud Functions/Secret Manager kullanımı için Firebase projenin uygun faturalandırma planına ve Google Cloud Secret Manager erişimine sahip olması gerekir.
 
-Gemini'yi yerel Functions emülatöründe denemek için `functions/.secret.local` dosyasını oluştur ve içine şu satırı yaz:
+Yerel emülatörde denemek için `functions/.secret.local` dosyasına şu değerleri ekle:
 
 ```text
-GEMINI_API_KEY=buraya-kendi-anahtarın
+N8N_WEBHOOK_URL=https://n8n-ornek/webhook/habithive-daily-score-plan
+N8N_WEBHOOK_SECRET=yerel-gelistirme-icin-ayri-bir-gizli-deger
 ```
 
-Bu dosya `.gitignore` içindedir; paylaşma ve Git'e ekleme. Anahtar yoksa, Gemini zaman aşımına uğrarsa veya yanıt güvenli JSON şemasına uymazsa uygulama yaş ve günlük değerlere göre yedek plan üretir. Aynı kullanıcı aynı gün tekrar kaydettiğinde var olan plan kullanılır; yeni Gemini isteği açılmaz.
+Bu dosya `.gitignore` içindedir; paylaşma ve Git'e ekleme. Workflow yalnızca gerekli yaş, günlük ölçümler ve son üç günün kısa özetini alır; isim, e-posta, cinsiyet veya Firebase UID gönderilmez. Hesap oluşturma onayı n8n'e gönderilebilecek verileri belirtir. n8n yanıtı yaşa uygun, genel bilgilendirme olmalı, tıbbi tavsiye içermemeli ve aşağıdaki yanıt şemasına uymalı. Aynı kullanıcı aynı gün yeniden kaydettiğinde var olan plan kullanılır; ikinci bir webhook çağrısı yapılmaz.
 
-Gemini isteği yaş, cinsiyet, bugünkü adım/su/öğün değerleri ve son üç günün kısa özetini içerir. Hesap oluşturma onayı bu verilerin kaydedileceğini ve plan üretimi için Google Gemini hizmetine gönderilebileceğini açıklar. Model `gemini-3.8-flash` kullanır; anahtar sadece sunucuda bulunur.
+Webhook isteğinin gövdesi `dayKey`, `age`, `today`, `goals`, `score` ve `recentDays` alanlarını taşır. Workflow şu biçimde yanıt vermelidir:
+
+```json
+{
+  "score": 50,
+  "plan": {
+    "ozet": "Yarın için sakin ve dengeli bir plan.",
+    "yarinSpor": [
+      { "ad": "Yürüyüş", "sure": "15 dakika", "aciklama": "Rahat bir tempoda yürü." },
+      { "ad": "Esneme", "sure": "5 dakika", "aciklama": "Kendini zorlamadan esne." }
+    ],
+    "beslenme": [
+      { "ad": "Renkli tabak", "aciklama": "Sevdiğin sebzeleri ekle." },
+      { "ad": "Düzenli öğün", "aciklama": "Sana iyi gelen bir öğün seç." }
+    ],
+    "suOnerisi": "Suyu gün içine yay.",
+    "motivasyon": "Küçük adımlar değerlidir.",
+    "uyari": "Bu öneriler genel bilgilendirmedir; tıbbi tavsiye değildir."
+  }
+}
+```
 
 ## Veri modeli
 
 - `users/{uid}`: profil, onay zamanı, yönetici işareti, son saat dilimi ve sunucuda yazılan `streak`
-- `users/{uid}/days/{YYYY-MM-DD}`: adım, su, öğün, kaydedilme zamanı ve kullanıcının saat dilimi
+- `users/{uid}/days/{YYYY-MM-DD}`: adım, su, öğün, eşit ağırlıklı `skor` (0–100), kaydedilme zamanı ve kullanıcının saat dilimi
 - `users/{uid}/screenTimes/{YYYY-MM-DD}`: kullanıcının açık onayı ve Android Kullanım erişimi izniyle okunan günlük toplam ekran süresi (dakika), kayıt zamanı ve saat dilimi; uygulama adları saklanmaz
 - `users/{uid}/plans/{YYYY-MM-DD}`: o günün girdisine göre ertesi gün planı, kaynak ve üretim durumu
 - `users/{uid}/badges/{rozetId}`: dönem anahtarı, ilerleme, kazanılma durumu ve kazanılma zamanı
+- `users/{uid}/honeyTwin/profile`: sunucuda hesaplanan son davranış özeti ve analiz zamanı; istemci yalnızca kendi profilini okuyabilir
 - `hives/{id}`: ad, kurucu UID, minimum seri, en fazla 15 UID, davet kodu ve oluşturulma zamanı
 - `hives/{id}/messages/{messageId}`: gönderen, en fazla 500 karakter metin, isteğe bağlı fotoğraf yolu ve zaman
 - `hives/{id}/reports/{reportId}`: mesaj bildirimi ve bildiren UID
@@ -158,6 +196,8 @@ Spark demo modunda kullanıcı yalnızca kendi onaylanmış profilini ve sınır
 Yönetici işareti (`users/{uid}.admin`) varsayılan olarak `false` olur. Gerçek yöneticiler bu alanı yalnızca güvenilir Admin SDK ortamından ayarlamalıdır; uygulama istemcisi bu alanı değiştiremez.
 
 ## Test ve derleme
+
+HoneyTwin'ın Behavioral Engine'i yalnızca kaydedilmiş ve geçerli son 30 günlük veriyi analiz eder. Yedi günlük özet için en az 5, otuz günlük özet için en az 14 kayıtlı gün yoksa profil yetersiz veri durumunu ve mevcut örnek sayılarını döndürür; eksik günleri sıfır varsaymaz. Egzersiz geçmişi mevcut veri modelinde tutulmadığından egzersiz ölçümü açıkça kullanılamıyor olarak raporlanır. Bu aşama makine öğrenmesi tahmini üretmez.
 
 Fonksiyonların saf seri, plan ve rozet mantığı:
 
@@ -182,7 +222,7 @@ npm run test:rules
 
 ### Bölüm bazında elle deneme senaryoları
 
-- **Plan:** Günü kaydet; geçerli anahtarla Gemini planının JSON alanlarını ve tıbbi tavsiye olmadığını doğrula. Anahtarı kaldır veya geçersiz yap; yedek planın görünmesini doğrula. Aynı gün yeniden kaydet; aynı planın döndüğünü ve yeni API çağrısı olmadığını doğrula. Reşit olmayan ve çok düşük günlük verili profillerde hareket önerisinin hafif kaldığını kontrol et.
+- **Günlük skor/plan:** Hedeflerin eşit ağırlıklı ortalamasını ve 0/100 sınırlarını doğrula. n8n workflow'unu etkinleştir; günü kaydedince geçerli yanıtın ve yarın planının geldiğini kontrol et. Secret'ı kaldır veya geçersiz yanıt döndür; skorun kaydedildiğini ve güvenli şablon planın gösterildiğini doğrula. Aynı gün yeniden kaydet; yeni webhook çağrısı olmadığını dene. Reşit olmayan ve düşük günlük verili profillerde hareket önerilerinin hafif kaldığını kontrol et.
 - **Rozet:** Pazartesi-pazar yedi günlük kayıt, haftada 5 su hedefi günü, haftada 5 adım hedefi günü, 30 günlük seri ve ay içinde 20 tam petek gününü ayrı ayrı dene. Eşik altındaki ilerlemenin kilitli gösterildiğini, eşikte kazanıldığını doğrula.
 - **Kovan:** 7 günlük serisi olmayan hesapla oluşturmayı dene; reddedilmelidir. 7 günlük serili hesapla kovan kur, minimum seri belirle, davet koduyla eşik altı ve eşik üstü kullanıcıyı dene. Aynı kovana eşzamanlı katılımda üye sayısının 15'i aşmadığını ve sonraki katılımın reddedildiğini doğrula. Kurucunun ayrılmasıyla liderliğin kalan ilk üyeye geçtiğini, kurucu/yöneticinin silme yetkisini kontrol et.
 - **Android ekran süresi:** APK'da Profil → Ekran süresi takibi bölümünden açıklamayı okuyup ayrı onay ver; Android Kullanım erişimi ekranında izni aç. Bugün kartındaki toplamın gün içinde yenilendiğini ve Firebase'de yalnızca dakika özetinin oluştuğunu doğrula. Uygulama adlarının kaydedilmediğini, 23 saat sınırını, izni reddetme/geri alma ve takibi durdurma akışlarını dene. Web/PWA'da sistem ekran süresi okunmamalıdır. Firebase eşitlemesi için güncel `firestore.rules` dosyasının projeye dağıtılmış olması gerekir.
@@ -191,7 +231,7 @@ npm run test:rules
 
 ## Gerçek Firebase bağlantısı ve APK
 
-Gerçek Firebase için `.env.local` değerlerini kendi Firebase web yapılandırmanla doldur; `VITE_USE_EMULATORS=false` ve `VITE_PREVIEW_MODE=false` ayarla. Spark demo modu için `VITE_SPARK_MODE=true` bırak; yalnızca Blaze ve Cloud Functions/Storage kurulumundan sonra `false` yap. Firebase web API yapılandırması istemcide görünür; servis hesabı JSON'u ve Gemini anahtarı istemciye eklenmez.
+Gerçek Firebase için `.env.local` değerlerini kendi Firebase web yapılandırmanla doldur; `VITE_USE_EMULATORS=false` ve `VITE_PREVIEW_MODE=false` ayarla. Spark demo modu için `VITE_SPARK_MODE=true` bırak; yalnızca Blaze ve Cloud Functions/Storage kurulumundan sonra `false` yap. Firebase web API yapılandırması istemcide görünür; servis hesabı JSON'u ve n8n webhook secret'ı istemciye eklenmez.
 
 Firebase'e bağlı Spark demo APK'sı için gerçek web yapılandırmasını, `VITE_PREVIEW_MODE=false`, `VITE_USE_EMULATORS=false` ve `VITE_SPARK_MODE=true` ayarla. Sonra:
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFallbackPlan, parseTomorrowPlan } from './plans';
+import { calculateDailyScore, createFallbackPlan, parseTomorrowPlan } from './plans';
 
 const validPlan = {
   ozet: 'Yarın için sakin ve dengeli bir plan.',
@@ -43,4 +43,10 @@ test('yedek plan gençler ve çok düşük günlük veriler için hafif kalır',
   assert.equal(minor.yarinSpor[0].sure, '10–15 dakika');
   assert.equal(lowActivity.yarinSpor[0].sure, '10–15 dakika');
   assert.match(minor.uyari, /tıbbi tavsiye değildir/);
+});
+
+test('günlük skoru üç hedefe eşit ağırlık verir ve hedef üstünü 100 ile sınırlar', () => {
+  assert.equal(calculateDailyScore({ adim: 4_000, su: 4, ogun: 2 }), 50);
+  assert.equal(calculateDailyScore({ adim: 100_000, su: 30, ogun: 6 }), 100);
+  assert.equal(calculateDailyScore({ adim: 0, su: 0, ogun: 0 }), 0);
 });

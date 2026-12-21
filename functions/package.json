@@ -7,7 +7,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test lib/streak.test.js lib/plans.test.js lib/badges.test.js"
+    "test": "npm run build && node --test lib/streak.test.js lib/plans.test.js lib/n8n.test.js lib/badges.test.js lib/behavior.test.js lib/whatIf.test.js"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

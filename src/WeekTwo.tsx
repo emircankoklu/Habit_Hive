@@ -78,9 +78,11 @@ export function TomorrowPlanCard({ storedPlan }: { storedPlan: StoredPlan | null
         <span className="plan-source">
           {storedPlan.durum === 'olusturuluyor'
             ? 'Plan hazırlanıyor…'
-            : storedPlan.kaynak === 'gemini'
-              ? 'Sana özel'
-              : 'Hazır plan'}
+            : storedPlan.kaynak === 'n8n'
+              ? 'n8n ile hazırlandı'
+              : storedPlan.kaynak === 'gemini'
+                ? 'Sana özel'
+                : 'Hazır plan'}
         </span>
       </div>
       <p className="tomorrow-summary">{storedPlan.plan.ozet}</p>

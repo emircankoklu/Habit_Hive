@@ -1,0 +1,78 @@
+{
+  "name": "HabitHive daily score and tomorrow plan",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "habithive-daily-score-plan",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "09f726d4-8c76-4f34-919f-85a8f6886e1d",
+      "name": "HabitHive Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        260,
+        300
+      ],
+      "webhookId": "4ee46b5f-128f-4f0e-8ec2-4c45c963c72e"
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $input.first().json.body ?? $input.first().json;\nconst { age, today, goals } = payload;\n\nif (!Number.isInteger(age) || !today || !goals) {\n  throw new Error('HabitHive webhook payload is incomplete.');\n}\n\nconst fraction = (value, target) => Math.min(Math.max(value, 0), target) / target;\nconst score = Math.round((\n  fraction(today.adim, goals.adim) +\n  fraction(today.su, goals.su) +\n  fraction(today.ogun, goals.ogun)\n) / 3 * 100);\nconst gentle = age < 18 || today.adim < 2000 || today.su < 2 || today.ogun === 0;\nconst warning = age < 18\n  ? 'Bu öneriler genel bilgilendirmedir; tıbbi tavsiye değildir. Kendini iyi hissetmediğinde güvendiğin bir yetişkine danış.'\n  : 'Bu öneriler genel bilgilendirmedir; tıbbi tavsiye değildir. Kendini iyi hissetmediğinde bir sağlık uzmanına danış.';\n\nreturn [{\n  json: {\n    score,\n    plan: {\n      ozet: score >= 70\n        ? 'Yarın da kendi ritminde, küçük adımlarla devam edebilirsin.'\n        : 'Yarın için küçük ve sürdürülebilir adımlar yeterli.',\n      yarinSpor: gentle\n        ? [\n            { ad: 'Rahat yürüyüş', sure: '10–15 dakika', aciklama: 'Kendini iyi hissettiğin tempoda, kısa bir yürüyüş yap.' },\n            { ad: 'Esneme molası', sure: '5 dakika', aciklama: 'Zorlamadan, rahat hissettiğin birkaç esneme hareketi seç.' }\n          ]\n        : [\n            { ad: 'Keyifli yürüyüş', sure: '15–20 dakika', aciklama: 'Konuşabilecek kadar rahat bir tempoda hareket et.' },\n            { ad: 'Hareket molası', sure: '5–10 dakika', aciklama: 'Gün içinde oturmaya kısa bir hareket molası ekle.' }\n          ],\n      beslenme: [\n        { ad: 'Renkli tabak', aciklama: 'Öğünlerine sevdiğin sebze veya meyvelerden eklemeyi deneyebilirsin.' },\n        { ad: 'Düzenli öğün', aciklama: 'Gün içinde sana iyi gelen, dengeli öğünler seç.' }\n      ],\n      suOnerisi: 'Suyu gün içine yayarak, susadıkça içmeyi hatırla.',\n      motivasyon: score >= 70\n        ? 'Bugünkü istikrarın yarın için güzel bir başlangıç.'\n        : 'Bugün yaptığın küçük bir şey bile ilerlemedir. Yarın kendi ritminde devam edebilirsin.',\n      uyari: warning\n    }\n  }\n}];"
+      },
+      "id": "4e9473f1-727c-4c3b-8c16-e4b090dbf5e1",
+      "name": "Calculate score and prepare plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "3fc8f5be-828d-4c36-8f02-df9b72bdc106",
+      "name": "Return score and plan",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        780,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "HabitHive Webhook": {
+      "main": [
+        [
+          {
+            "node": "Calculate score and prepare plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate score and prepare plan": {
+      "main": [
+        [
+          {
+            "node": "Return score and plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

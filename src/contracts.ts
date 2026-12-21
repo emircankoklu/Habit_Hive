@@ -34,11 +34,107 @@ export interface SaveDayInput extends DailyData {
 export interface SaveDayResult {
   ok: boolean;
   gunKey: string;
+  gunlukSkor: number;
   streak: StreakData;
   plan: TomorrowPlan;
-  planKaynak: 'gemini' | 'sablon';
+  planKaynak: 'n8n' | 'gemini' | 'sablon';
   yeniRozetler: string[];
   rozetler: BadgeProgress[];
+}
+
+export interface BehavioralMetricAverages {
+  adim: number | null;
+  su: number | null;
+  ogun: number | null;
+}
+
+export interface BehavioralWindow {
+  kayitliGun: number;
+  beklenenGun: number;
+  eksikGun: number;
+  kayitOrani: number;
+  ortalama: BehavioralMetricAverages;
+  hedefTamamlama: {
+    adim: number | null;
+    su: number | null;
+    ogun: number | null;
+    tumHedefler: number | null;
+  };
+}
+
+export interface BehavioralProfile {
+  schemaVersion: 1;
+  analizGunu: string;
+  yeterlilik: {
+    durum: 'yeterli' | 'yetersiz';
+    gerekli7Gun: number;
+    gerekli30Gun: number;
+    aciklama: string;
+  };
+  son7Gun: BehavioralWindow;
+  son30Gun: BehavioralWindow;
+  haftaIciHaftaSonu: {
+    durum: 'yeterli' | 'yetersiz';
+    haftaIciGun: number;
+    haftaSonuGun: number;
+    ortalamaFarki: BehavioralMetricAverages;
+  };
+  oncekiHaftaDegisimi: {
+    durum: 'yeterli' | 'yetersiz';
+    mevcutHaftaKayitliGun: number;
+    oncekiHaftaKayitliGun: number;
+    ortalamaFarki: BehavioralMetricAverages;
+  };
+  mevcutSeri: number | null;
+  egzersizTakibi: {
+    mevcut: false;
+    aciklama: string;
+  };
+  gecersizKayitSayisi: number;
+  gozlemler: string[];
+}
+
+export interface WhatIfOutcome {
+  dayIndex: number;
+  dayKey: string;
+  stepCompleted: boolean;
+  recordedAtMs: number;
+}
+
+export interface WhatIfExperiment {
+  status: 'active';
+  startDayKey: string;
+  startedAtMs: number;
+}
+
+export interface WhatIfScenario {
+  id: string;
+  schemaVersion: 1;
+  type: 'hypothetical_plan';
+  createdAtMs: number;
+  stepGoal: number;
+  durationDays: 7 | 14;
+  baseline: {
+    stepGoal: number;
+    averageSteps7d: number | null;
+    recordedDays7d: number;
+    historicalDaysAtCurrentGoal7d: number;
+    historicalDaysAtScenarioGoal7d: number;
+  };
+  comparison: {
+    dailyGoalDifference: number;
+    currentPlanStepTotal: number;
+    scenarioPlanStepTotal: number;
+    planStepTotalDifference: number;
+    scenarioGoalGapFromAverage: number | null;
+  };
+  planDays: Array<{ dayIndex: number; stepGoal: number }>;
+  predictionStatus: 'not_available';
+  experiment: WhatIfExperiment | null;
+}
+
+export interface WhatIfScenarioDetails extends WhatIfScenario {
+  actualOutcomes: WhatIfOutcome[];
 }
 
 export interface PlanItem {
@@ -60,7 +156,7 @@ export interface StoredPlan {
   gunKey: string;
   yarinGun: string;
   plan: TomorrowPlan;
-  kaynak: 'gemini' | 'sablon';
+  kaynak: 'n8n' | 'gemini' | 'sablon';
   durum: 'olusturuluyor' | 'hazir';
 }
 

@@ -9,6 +9,8 @@ android/local.properties
 functions/lib/
 functions/node_modules/
 functions/.secret.local
+ml/honeytwin/data/
+ml/honeytwin/artifacts/
 .env
 .env.*
 !.env.example

@@ -4,6 +4,13 @@ export interface DailyMetrics {
   ogun: number;
 }
 
+export function calculateDailyScore(today: DailyMetrics): number {
+  const stepProgress = Math.min(Math.max(today.adim, 0), 8_000) / 8_000;
+  const waterProgress = Math.min(Math.max(today.su, 0), 8) / 8;
+  const mealProgress = Math.min(Math.max(today.ogun, 0), 3) / 3;
+  return Math.round(((stepProgress + waterProgress + mealProgress) / 3) * 100);
+}
+
 export interface PlanItem {
   ad: string;
   sure?: string;

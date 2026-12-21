@@ -50,8 +50,9 @@ import { completeProfile, saveDay } from './cloudFunctions';
 import { compressPhoto, MAX_IMAGE_BYTES } from './image';
 
 const WeekTwo = lazy(() => import('./WeekTwo'));
+const HoneyTwin = lazy(() => import('./HoneyTwin'));
 
-type TabKey = 'today' | 'hive' | 'buzz' | 'badges' | 'practice' | 'profile';
+type TabKey = 'today' | 'hive' | 'whatif' | 'buzz' | 'badges' | 'practice' | 'profile';
 type Theme = 'light' | 'dark';
 type CounterKey = keyof DailyData;
 type CounterSettings = Record<CounterKey, number>;
@@ -63,6 +64,13 @@ const MAX_DAILY_VALUES: DailyData = { adim: 100_000, su: 30, ogun: MAX_DAILY_MEA
 const DEFAULT_COUNTER_SETTINGS: CounterSettings = { adim: 1_000, su: 1, ogun: 1 };
 const COUNTER_SETTINGS_STORAGE_KEY = 'habithive-counter-step-';
 const SCREEN_TIME_CONSENT_KEY_PREFIX = 'habithive-screen-time-consent-';
+
+function calculateDailyScore(data: DailyData): number {
+  const stepProgress = Math.min(Math.max(data.adim, 0), GOALS.adim) / GOALS.adim;
+  const waterProgress = Math.min(Math.max(data.su, 0), GOALS.su) / GOALS.su;
+  const mealProgress = Math.min(Math.max(data.ogun, 0), GOALS.ogun) / GOALS.ogun;
+  return Math.round(((stepProgress + waterProgress + mealProgress) / 3) * 100);
+}
 
 function loadCounterSettings(): CounterSettings {
   const loadStep = (key: CounterKey): number => {
@@ -84,6 +92,7 @@ const sparkDemoMode = import.meta.env.VITE_SPARK_MODE !== 'false';
 const tabs: { key: TabKey; label: string; icon: string }[] = [
   { key: 'today', label: 'Bugün', icon: '☀️' },
   { key: 'hive', label: 'Kovan', icon: '🐝' },
+  { key: 'whatif', label: 'What If?', icon: '🍯' },
   { key: 'buzz', label: 'Vızıltı', icon: '💬' },
   { key: 'badges', label: 'Rozetler', icon: '🏅' },
   { key: 'practice', label: 'Alıştırma', icon: '🧩' },
@@ -221,7 +230,8 @@ function toStoredPlan(data: DocumentData | undefined): StoredPlan | null {
       motivasyon: plan.motivasyon,
       uyari: plan.uyari,
     },
-    kaynak: data.kaynak === 'gemini' ? 'gemini' : 'sablon',
+    kaynak:
+      data.kaynak === 'n8n' || data.kaynak === 'gemini' ? data.kaynak : 'sablon',
     durum: data.durum === 'olusturuluyor' ? 'olusturuluyor' : 'hazir',
   };
 }
@@ -1023,8 +1033,8 @@ function RegistrationDialog({
               Bu uygulama bir hackathon kapsamında geliştirilmektedir ve girdiğim tüm veriler kaydedilecektir.
               Yaş ve cinsiyet bilgilerim yalnızca spor ve beslenme önerilerini uygun hâle getirmek için kullanılacaktır.
               {isSparkDemo
-                ? ' Ücretsiz demo sürümünde bu bilgiler Google Gemini hizmetine gönderilmez.'
-                : ' Günü kaydettiğimde yaş, cinsiyet ve günlük takip değerlerim yarının planını oluşturmak için Google Gemini hizmetine gönderilebilir.'}
+                ? ' Ücretsiz demo sürümünde bilgilerim n8n hizmetine gönderilmez.'
+                : ' Günü kaydettiğimde yaşım, günlük takip değerlerim ve son üç günün kısa özeti günlük skoru hesaplamak ve yarının planını hazırlamak için HabitHive tarafından yapılandırılan n8n hizmetine gönderilebilir.'}
             </span>
           </label>
           {(formError || error) && <p className="form-error" role="alert">{formError || error}</p>}
@@ -1468,6 +1478,7 @@ function App() {
       }
       await setDoc(doc(db, 'users', user.uid, 'days', todayKey), {
         ...todayData,
+        skor: calculateDailyScore(todayData),
         kaydedildi: true,
         kayitZamani: serverTimestamp(),
         zamanDilimi: timeZone,
@@ -1773,6 +1784,27 @@ function App() {
                 />
               </div>
 
+              <section className="daily-score-card" aria-label="Günlük skor">
+                <div className="daily-score-card__heading">
+                  <div>
+                    <p className="eyebrow">BUGÜNÜN İLERLEMESİ</p>
+                    <h3>Günlük skor</h3>
+                  </div>
+                  <strong>{calculateDailyScore(todayData)}<span>/100</span></strong>
+                </div>
+                <div
+                  className="daily-score-meter"
+                  role="progressbar"
+                  aria-label="Günlük hedeflerin tamamlanma skoru"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={calculateDailyScore(todayData)}
+                >
+                  <span style={{ width: `${calculateDailyScore(todayData)}%` }} />
+                </div>
+                <p>Adım, su ve öğün hedeflerinin eşit ağırlıklı ortalaması.</p>
+              </section>
+
               <ScreenTimeCard
                 minutes={screenTimeMinutes}
                 supported={supportsDeviceScreenTime}
@@ -1836,6 +1868,36 @@ function App() {
             onAvatarSelected={(file) => void handleAvatarSelected(file)}
             onLogout={() => void handleLogout()}
           />
+        ) : activeTab === 'whatif' ? (
+          previewMode || sparkDemoMode ? (
+            <section className="what-if-page">
+              <div className="week-two-hero">
+                <span className="week-two-hero__icon" aria-hidden="true">🐝</span>
+                <div>
+                  <p className="eyebrow">HONEYTWIN · WHAT IF?</p>
+                  <h1>Senaryo planlama</h1>
+                  <p>Senaryo kaydetmek için Firebase Cloud Functions etkin olmalı.</p>
+                </div>
+              </div>
+            </section>
+          ) : !user || user.isAnonymous ? (
+            <section className="what-if-page">
+              <div className="what-if-card">
+                <p className="eyebrow">HONEYTWIN · WHAT IF?</p>
+                <h1>E-posta hesabınla devam et</h1>
+                <p className="what-if-disclaimer">
+                  Senaryoları güvenli biçimde hesabına kaydetmek için önce e-posta hesabı oluşturmalısın.
+                </p>
+                <button className="primary-button" onClick={() => setActiveTab('profile')} type="button">
+                  Profili aç
+                </button>
+              </div>
+            </section>
+          ) : (
+            <Suspense fallback={<div className="feature-note">What If? açılıyor…</div>}>
+              <HoneyTwin todayKey={todayKey} user={user} />
+            </Suspense>
+          )
         ) : sparkDemoMode ? (
           <SoonPage activeTab={activeTab} onBack={() => setActiveTab('today')} sparkDemoMode />
         ) : activeTab === 'badges' ? (

@@ -184,6 +184,7 @@ describe('Firestore kullanıcı verisi kuralları', () => {
         adim: 1000,
         su: 1,
         ogun: 1,
+        skor: 18,
         kaydedildi: true,
         kayitZamani: serverTimestamp(),
         zamanDilimi: 'Europe/Istanbul',
@@ -210,6 +211,17 @@ describe('Firestore kullanıcı verisi kuralları', () => {
       }),
     );
     await assertFails(
+      setDoc(doc(ownerDb, 'users/owner/days/2026-07-18'), {
+        adim: 1000,
+        su: 1,
+        ogun: 1,
+        skor: 101,
+        kaydedildi: true,
+        kayitZamani: serverTimestamp(),
+        zamanDilimi: 'Europe/Istanbul',
+      }),
+    );
+    await assertFails(
       setDoc(doc(ownerDb, 'users/owner/days/2026-07-17'), {
         adim: 1000,
         su: 1,
@@ -220,6 +232,48 @@ describe('Firestore kullanıcı verisi kuralları', () => {
         zamanDilimi: 'Europe/Istanbul',
       }),
     );
+  });
+
+  it('HoneyTwin profilini yalnızca sahibi okuyabilir ve istemci yazamaz', async () => {
+    await environment.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'users/owner/honeyTwin/profile'), {
+        analizGunu: '2026-07-14',
+        schemaVersion: 1,
+      });
+      await setDoc(doc(context.firestore(), 'users/owner/honeyTwin/profile/simulations/scenario-1'), {
+        type: 'hypothetical_plan',
+        stepGoal: 5000,
+      });
+      await setDoc(
+        doc(context.firestore(), 'users/owner/honeyTwin/profile/simulations/scenario-1/outcomes/01'),
+        { dayIndex: 1, stepCompleted: true },
+      );
+    });
+
+    const ownerDb = environment.authenticatedContext('owner').firestore();
+    const visitorDb = environment.authenticatedContext('visitor').firestore();
+    const profileRef = doc(ownerDb, 'users/owner/honeyTwin/profile');
+    const simulationRef = doc(
+      ownerDb,
+      'users/owner/honeyTwin/profile/simulations/scenario-1',
+    );
+    const outcomeRef = doc(
+      ownerDb,
+      'users/owner/honeyTwin/profile/simulations/scenario-1/outcomes/01',
+    );
+
+    await assertSucceeds(getDoc(profileRef));
+    await assertFails(getDoc(doc(visitorDb, 'users/owner/honeyTwin/profile')));
+    await assertFails(setDoc(profileRef, { schemaVersion: 2 }));
+    await assertSucceeds(getDoc(simulationRef));
+    await assertSucceeds(getDoc(outcomeRef));
+    await assertFails(
+      getDoc(doc(visitorDb, 'users/owner/honeyTwin/profile/simulations/scenario-1')),
+    );
+    await assertFails(
+      setDoc(simulationRef, { type: 'hypothetical_plan', stepGoal: 100000 }),
+    );
+    await assertFails(setDoc(outcomeRef, { dayIndex: 1, stepCompleted: false }));
   });
 
   it('ekran süresi özetini yalnızca sahibi 23 saat sınırına kadar yazabilir', async () => {
