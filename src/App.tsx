@@ -92,7 +92,7 @@ const sparkDemoMode = import.meta.env.VITE_SPARK_MODE !== 'false';
 const tabs: { key: TabKey; label: string; icon: string }[] = [
   { key: 'today', label: 'Bugün', icon: '☀️' },
   { key: 'hive', label: 'Kovan', icon: '🐝' },
-  { key: 'whatif', label: 'What If?', icon: '🍯' },
+  { key: 'whatif', label: 'İkiz', icon: '🍯' },
   { key: 'buzz', label: 'Vızıltı', icon: '💬' },
   { key: 'badges', label: 'Rozetler', icon: '🏅' },
   { key: 'practice', label: 'Alıştırma', icon: '🧩' },
@@ -1874,16 +1874,16 @@ function App() {
               <div className="week-two-hero">
                 <span className="week-two-hero__icon" aria-hidden="true">🐝</span>
                 <div>
-                  <p className="eyebrow">HONEYTWIN · WHAT IF?</p>
-                  <h1>Senaryo planlama</h1>
-                  <p>Senaryo kaydetmek için Firebase Cloud Functions etkin olmalı.</p>
+                  <p className="eyebrow">HONEYTWIN</p>
+                  <h1>Alışkanlık ikizin</h1>
+                  <p>HoneyTwin için Firebase Cloud Functions etkin olmalı.</p>
                 </div>
               </div>
             </section>
           ) : !user || user.isAnonymous ? (
             <section className="what-if-page">
               <div className="what-if-card">
-                <p className="eyebrow">HONEYTWIN · WHAT IF?</p>
+                <p className="eyebrow">HONEYTWIN</p>
                 <h1>E-posta hesabınla devam et</h1>
                 <p className="what-if-disclaimer">
                   Senaryoları güvenli biçimde hesabına kaydetmek için önce e-posta hesabı oluşturmalısın.

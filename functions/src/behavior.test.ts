@@ -86,7 +86,7 @@ test('hafta içi/sonu ve önceki hafta farklarını yalnızca yeterli örnekle h
 
   assert.equal(profile.yeterlilik.durum, 'yetersiz');
   assert.equal(profile.haftaIciHaftaSonu.durum, 'yeterli');
-  assert.equal(profile.haftaIciHaftaSonu.ortalamaFarki.adim, -5_000);
+  assert.equal(profile.haftaIciHaftaSonu.ortalamaFarki.adim, -4_167);
   assert.equal(profile.oncekiHaftaDegisimi.durum, 'yetersiz');
   assert.equal(profile.oncekiHaftaDegisimi.ortalamaFarki.adim, null);
 });

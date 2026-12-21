@@ -3005,10 +3005,198 @@ button:disabled {
   line-height: 1.4;
 }
 
-.what-if-experiment {
+.what-if-record-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--teal-dark);
+  cursor: pointer;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.honey-twin-panel {
   display: grid;
-  justify-items: start;
+  min-width: 0;
+  gap: 14px;
+}
+
+.honey-twin-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--surface);
+}
+
+.honey-twin-tabs button {
+  min-height: 43px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.honey-twin-tabs button.is-active {
+  background: var(--teal-soft);
+  color: var(--teal-dark);
+}
+
+.honey-twin-observations {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.honey-twin-observations li {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-soft);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.what-if-goal-chart {
+  display: grid;
+  gap: 12px;
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--surface-soft);
+}
+
+.what-if-goal-row {
+  display: grid;
+  grid-template-columns: minmax(85px, auto) minmax(50px, 1fr) minmax(92px, auto);
+  align-items: center;
   gap: 10px;
+}
+
+.what-if-goal-row > span {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.what-if-goal-row > strong {
+  font-size: 0.72rem;
+  text-align: right;
+}
+
+.what-if-goal-track {
+  height: 11px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--line);
+}
+
+.what-if-goal-bar {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.what-if-goal-bar.is-baseline {
+  background: var(--teal);
+}
+
+.what-if-goal-bar.is-alternative {
+  background: var(--yellow);
+}
+
+.what-if-insight-card {
+  display: grid;
+  gap: 10px;
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--surface);
+}
+
+.what-if-insight-card h3 {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.what-if-insight-card > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.what-if-insight-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.what-if-insight-values > div {
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.what-if-insight-values span {
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.what-if-insight-values strong {
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+.what-if-experiment-days {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.what-if-experiment-days li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-soft);
+}
+
+.what-if-experiment-days li > span:first-child {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.what-if-experiment-days li > strong {
+  font-size: 0.75rem;
+}
+
+.what-if-experiment-days .what-if-outcome,
+.what-if-experiment-days .what-if-record-button,
+.what-if-experiment-pending {
+  grid-column: 1 / -1;
+}
+
+.what-if-experiment-pending {
+  color: var(--muted);
+  font-size: 0.68rem;
 }
 
 @media (max-width: 700px) {
@@ -3031,6 +3219,26 @@ button:disabled {
   .what-if-scenario-row {
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
+  }
+
+  .honey-twin-tabs {
+    display: flex;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+
+  .honey-twin-tabs button {
+    flex: 0 0 auto;
+  }
+
+  .what-if-goal-row {
+    grid-template-columns: minmax(75px, auto) minmax(45px, 1fr) minmax(84px, auto);
+    gap: 7px;
+  }
+
+  .what-if-insight-values {
+    grid-template-columns: 1fr;
   }
 
   .what-if-compare-check {

@@ -9,6 +9,7 @@ HabitHive; adım, su ve öğün takibini arı kovanından ilham alan sosyal öze
 - Kullanıcının saat dilimine göre günlük kayıt ve kaydedilmiş günlerden hesaplanan seri
 - Hedefleri eşit ağırlıkla hesaplanan 0–100 günlük skor; günü kaydedince n8n ile yarın planı ve güvenli şablon yedeği
 - Son 7/30 günlük alışkanlık özeti ve veri yeterliliğini sunucu tarafında hesaplayan HoneyTwin Behavioral Engine
+- 7/14 günlük What If hedef planları; geçmiş ölçüm ve aritmetik hedef farklarıyla, başarı olasılığı veya tahmin üretmeden
 - Pazartesi-pazar ve takvim ayına göre sunucuda hesaplanıp saklanan rozetler
 - En fazla 15 üyeli kovanlar; sunucuda doğrulanan seri eşiği, davet kodu ve ortak bal göstergesi
 - Kovan üyelerine özel gerçek zamanlı sohbet; 500 karakter sınırı ve en fazla 5 MB fotoğraf
@@ -28,6 +29,7 @@ Habit_Hive/
 │   │   ├── badges.ts
 │   │   ├── behavior.test.ts
 │   │   ├── behavior.ts
+│   │   ├── honeyTwinData.ts
 │   │   ├── honeyTwin.ts
 │   │   ├── badges.test.ts
 │   │   ├── hives.ts
@@ -38,6 +40,8 @@ Habit_Hive/
 │   │   ├── plans.test.ts
 │   │   ├── streak.ts
 │   │   ├── streak.test.ts
+│   │   ├── whatIf.ts
+│   │   ├── whatIf.test.ts
 │   │   ├── users.ts
 │   │   └── validation.ts
 │   └── package.json
@@ -49,6 +53,7 @@ Habit_Hive/
 │       └── requirements.txt
 ├── src/
 │   ├── App.tsx
+│   ├── HoneyTwin.tsx
 │   ├── WeekTwo.tsx
 │   ├── cloudFunctions.ts
 │   ├── contracts.ts
@@ -185,6 +190,8 @@ Webhook isteğinin gövdesi `dayKey`, `age`, `today`, `goals`, `score` ve `recen
 - `users/{uid}/plans/{YYYY-MM-DD}`: o günün girdisine göre ertesi gün planı, kaynak ve üretim durumu
 - `users/{uid}/badges/{rozetId}`: dönem anahtarı, ilerleme, kazanılma durumu ve kazanılma zamanı
 - `users/{uid}/honeyTwin/profile`: sunucuda hesaplanan son davranış özeti ve analiz zamanı; istemci yalnızca kendi profilini okuyabilir
+- `users/{uid}/honeyTwin/profile/simulations/{simulationId}`: kullanıcının seçtiği varsayımsal adım hedefi, 7/14 günlük plan ve geçmişe dayalı aritmetik karşılaştırma; başarı olasılığı içermez
+- `users/{uid}/honeyTwin/profile/simulations/{simulationId}/outcomes/{dayIndex}`: deneme başlatılmışsa mevcut günlük kayıttan sunucunun doğruladığı hedefe ulaşıldı bilgisi
 - `hives/{id}`: ad, kurucu UID, minimum seri, en fazla 15 UID, davet kodu ve oluşturulma zamanı
 - `hives/{id}/messages/{messageId}`: gönderen, en fazla 500 karakter metin, isteğe bağlı fotoğraf yolu ve zaman
 - `hives/{id}/reports/{reportId}`: mesaj bildirimi ve bildiren UID
@@ -198,6 +205,8 @@ Yönetici işareti (`users/{uid}.admin`) varsayılan olarak `false` olur. Gerçe
 ## Test ve derleme
 
 HoneyTwin'ın Behavioral Engine'i yalnızca kaydedilmiş ve geçerli son 30 günlük veriyi analiz eder. Yedi günlük özet için en az 5, otuz günlük özet için en az 14 kayıtlı gün yoksa profil yetersiz veri durumunu ve mevcut örnek sayılarını döndürür; eksik günleri sıfır varsaymaz. Egzersiz geçmişi mevcut veri modelinde tutulmadığından egzersiz ölçümü açıkça kullanılamıyor olarak raporlanır. Bu aşama makine öğrenmesi tahmini üretmez.
+
+What If? senaryoları mevcut 8.000 adım hedefini, son 7 günde kaydedilmiş gerçek adım ortalamasını ve seçilen 7/14 günlük planın toplam hedefini aritmetik olarak karşılaştırır. Son 7 günde alternatif hedefe ulaşılmış kayıtlı gün sayısı yalnızca geçmiş ölçümdür; geleceğe yönelik başarı oranı değildir. Senaryo ve gerçekleşen sonuç yazımı callable Cloud Functions üzerinden yapılır, Firestore istemci yazımları kapalıdır. ML tahmin alanı doğrulanmış ve sunulabilir model bulunana kadar etkinleştirilmez.
 
 Fonksiyonların saf seri, plan ve rozet mantığı:
 
