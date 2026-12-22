@@ -129,14 +129,30 @@ Vite'ın verdiği adresi (genellikle `http://localhost:5173`) aç. Emülatör pa
 
 Bu mod hackathon demosunda temel kullanıcı akışını gerçek Firebase Auth ve Firestore ile göstermeyi sağlar; uygulamanın özgün sunucu tarafı güvenlik garantisinin yerine geçmez. `VITE_SPARK_MODE=false` yalnızca Cloud Functions dağıtılmış ve Storage kullanılabilir durumdaysa seçilmelidir. Blaze'e geçmeden önce ücret ve faturalandırma onayını hesap sahibi vermelidir.
 
+### HabitHive canlı Firebase kontrolü
+
+Yerel `.env.local` ayarları `habithive-32911` Firebase projesini kullanıyor; emülatör ve önizleme kapalı. Konsol kontrolünde Firestore `europe-west1` bölgesinde mevcut, e-posta/şifre ve anonim Auth sağlayıcıları etkin, Hosting'de dağıtım geçmişi var. Proje Spark planında; Cloud Storage henüz başlatılmadığı için Storage ve ücretli Cloud Functions dağıtımı kullanılamıyor. `VITE_SPARK_MODE=true` açıkça ayarlanmıştır; bu nedenle mevcut canlı bağlantı bilerek Spark akışında kalır.
+
+Canlı sunucu özelliklerine geçiş sırası:
+
+1. Hesap sahibi Firebase projesinin Blaze faturalandırmasını ve beklenen ücretleri gözden geçirip etkinleştirir. Bu adım ücret doğurabilir; otomatikleştirilmemelidir.
+2. Firebase Storage başlatılır ve `storage.rules` dağıtılır. Storage bölgesi Firestore ile uyumlu seçilir.
+3. Cloud Functions dağıtılır; n8n kullanılacaksa `N8N_WEBHOOK_URL` ve `N8N_WEBHOOK_SECRET` Secret Manager'a eklenir.
+4. Auth/Firestore/Storage/Functions davranışı canlı projede doğrulanır ve güvenlik kuralları yayımlanır.
+5. Yalnızca dağıtım tamamlanıp doğrulandıktan sonra `.env.local` içinde `VITE_SPARK_MODE=false` yapılır ve istemci yeniden derlenir.
+
+Firestore kuralları profil ve günlük kayıtlarını kullanıcı UID'siyle sınırlar. Firestore App Check henüz etkin görünmüyor; canlı trafik öncesi web ve Android istemcileri için App Check kaydı ve kademeli enforcement ayrıca planlanmalıdır. Enforcement, doğrulanmamış istemcilerin isteklerini reddedebileceği için önce istemci doğrulamasıyla gözlemlenmelidir.
+
 ## n8n günlük skor ve yarın planı
 
 Uygulama adım, su ve öğün hedeflerinin eşit ağırlıklı ortalamasını alarak günlük skoru 0–100 aralığında hesaplar; hedef üstü değerler ilgili hedefte sınırlanır. Sunucu skoru Firestore'a yazar ve n8n yanıtındaki skorla doğrular. n8n'e yaş, günlük ölçümler, hedefler ve son üç günün kısa özeti gönderilir. İçe aktarılan başlangıç workflow'u yaş ve bugünkü skorla yarın planı üretir; istersen son gün özetini de planlama adımlarına dahil edebilirsin. n8n yanıtı şemaya uymazsa veya servis erişilemezse güvenli şablon plan gösterilir; skor kaydedilmeye devam eder.
 
-1. n8n Pro'da **Import from file** ile `n8n/habithive-daily-score-plan.json` dosyasını içe aktar.
-2. Webhook düğümünde **Authentication → Header Auth** seç. `X-HabitHive-Secret` başlıklı bir Header Auth credential oluştur; gizli değeri yalnızca kendi n8n ve Firebase ekranlarına gir.
-3. Workflow'u kaydedip etkinleştir ve Webhook düğümündeki **Production URL** adresini al. Uygulama webhook'a sadece Firebase Cloud Function sunucusundan bağlanır; URL veya gizli değer istemciye/APK'ya eklenmez.
-4. Proje kökünde şu komutları çalıştır; sorulduğunda Production URL'yi ve n8n credential'ında kullandığın aynı gizli değeri gir:
+Mevcut n8n Cloud Pro hesabında HabitHive workflow'u yayımlandı ve Webhook düğümü `X-HabitHive-Secret` Header Auth ile korundu. Yerel Functions emülatörü için URL ve gizli değer `functions/.secret.local` dosyasında bulunur; bu dosya Git'e eklenmez. Firebase projesi Spark modunda olduğundan canlı Functions bağlantısı ve tam sunucu özellikleri henüz etkin değildir.
+
+1. HabitHive workflow'u mevcut n8n Cloud Pro instance'ına aktarıldı ve yayımlandı. Yeni bir instance kurarken **Import from file** ile `n8n/habithive-daily-score-plan.json` dosyasını içe aktar.
+2. Webhook düğümü `X-HabitHive-Secret` Header Auth credential'ını kullanıyor. Credential'ı değiştirirsen yeni değeri n8n'de ve Functions Secret Manager'da güncelle.
+3. Production URL ve yerel geliştirme gizli değeri `functions/.secret.local` içinde saklanır. Uygulama webhook'a sadece Firebase Cloud Function sunucusundan bağlanır; URL veya gizli değer istemciye/APK'ya eklenmez.
+4. Blaze etkinleştirildikten sonra şu komutları çalıştır; sorulduğunda Production URL'yi ve n8n credential'ında kullandığın aynı gizli değeri gir:
 
    ```powershell
    npx firebase-tools functions:secrets:set N8N_WEBHOOK_URL --project your-firebase-project-id
