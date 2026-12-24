@@ -48,6 +48,11 @@ import type {
 } from './contracts';
 import { completeProfile, saveDay } from './cloudFunctions';
 import { compressPhoto, MAX_IMAGE_BYTES } from './image';
+import {
+  fetchOrCreateSparkPlan,
+  isClientN8nConfigured,
+  loadCachedSparkPlan,
+} from './n8nPlan';
 
 const WeekTwo = lazy(() => import('./WeekTwo'));
 const HoneyTwin = lazy(() => import('./HoneyTwin'));
@@ -929,12 +934,14 @@ function ProgressCard({
 function RegistrationDialog({
   busy,
   error,
+  requireCredentials,
   sparkDemoMode: isSparkDemo,
   onClose,
   onSubmit,
 }: {
   busy: boolean;
   error: string;
+  requireCredentials: boolean;
   sparkDemoMode: boolean;
   onClose: () => void;
   onSubmit: (data: CompleteProfileInput & { email: string; password: string }) => Promise<void>;
@@ -1011,28 +1018,32 @@ function RegistrationDialog({
               </select>
             </label>
           </div>
-          <label>
-            E-posta
-            <input autoComplete="email" onChange={(event) => setEmail(event.target.value)} required type="email" value={email} />
-          </label>
-          <label>
-            Şifre
-            <input
-              autoComplete="new-password"
-              minLength={6}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              type="password"
-              value={password}
-            />
-            <span className="field-hint">En az 6 karakter</span>
-          </label>
+          {requireCredentials && (
+            <>
+              <label>
+                E-posta
+                <input autoComplete="email" onChange={(event) => setEmail(event.target.value)} required type="email" value={email} />
+              </label>
+              <label>
+                Şifre
+                <input
+                  autoComplete="new-password"
+                  minLength={6}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                  type="password"
+                  value={password}
+                />
+                <span className="field-hint">En az 6 karakter</span>
+              </label>
+            </>
+          )}
           <label className="consent-label">
             <input checked={consent} onChange={(event) => setConsent(event.target.checked)} required type="checkbox" />
             <span>
               Bu uygulama bir hackathon kapsamında geliştirilmektedir ve girdiğim tüm veriler kaydedilecektir.
               Yaş ve cinsiyet bilgilerim yalnızca spor ve beslenme önerilerini uygun hâle getirmek için kullanılacaktır.
-              {isSparkDemo
+              {isSparkDemo && !isClientN8nConfigured
                 ? ' Ücretsiz demo sürümünde bilgilerim n8n hizmetine gönderilmez.'
                 : ' Günü kaydettiğimde yaşım, günlük takip değerlerim ve son üç günün kısa özeti günlük skoru hesaplamak ve yarının planını hazırlamak için HabitHive tarafından yapılandırılan n8n hizmetine gönderilebilir.'}
             </span>
@@ -1158,10 +1169,14 @@ function App() {
         return;
       }
       anonymousSignInStarted.current = true;
-      void signInAnonymously(firebaseAuth).catch((error: unknown) => {
-        setAuthError(getErrorMessage(error));
-        setAuthReady(true);
-      });
+      void signInAnonymously(firebaseAuth)
+        .catch((error: unknown) => {
+          setAuthError(getErrorMessage(error));
+          setAuthReady(true);
+        })
+        .finally(() => {
+          anonymousSignInStarted.current = false;
+        });
     });
     return unsubscribe;
   }, []);
@@ -1369,8 +1384,12 @@ function App() {
   ]);
 
   useEffect(() => {
-    if (!user || !authReady || !db || previewMode || sparkDemoMode) {
+    if (!user || !authReady || !db || previewMode) {
       setTodayPlan(null);
+      return;
+    }
+    if (sparkDemoMode) {
+      setTodayPlan(loadCachedSparkPlan(user.uid, todayKey));
       return;
     }
     const planRef = doc(db, 'users', user.uid, 'plans', todayKey);
@@ -1471,14 +1490,24 @@ function App() {
     }
   }
 
-  async function saveCurrentDay(): Promise<SaveDayResult | null> {
+  async function saveCurrentDay(
+    uidOverride?: string,
+    ageOverride?: number,
+  ): Promise<{ cloudResult: SaveDayResult | null; sparkPlan: StoredPlan | null }> {
+    const normalizedDay: DailyData = {
+      adim: Math.min(MAX_DAILY_VALUES.adim, Math.max(0, Math.trunc(todayData.adim))),
+      su: Math.min(MAX_DAILY_VALUES.su, Math.max(0, Math.trunc(todayData.su))),
+      ogun: Math.min(MAX_DAILY_VALUES.ogun, Math.max(0, Math.trunc(todayData.ogun))),
+    };
     if (sparkDemoMode) {
-      if (!db || !user) {
+      const targetUid = uidOverride ?? user?.uid;
+      if (!db || !targetUid) {
         throw new Error('Oturum veya Firestore bağlantısı hazır değil.');
       }
-      await setDoc(doc(db, 'users', user.uid, 'days', todayKey), {
-        ...todayData,
-        skor: calculateDailyScore(todayData),
+      const dailyScore = calculateDailyScore(normalizedDay);
+      await setDoc(doc(db, 'users', targetUid, 'days', todayKey), {
+        ...normalizedDay,
+        skor: dailyScore,
         kaydedildi: true,
         kayitZamani: serverTimestamp(),
         zamanDilimi: timeZone,
@@ -1486,9 +1515,18 @@ function App() {
       setSavedDayKeys((current) =>
         current.includes(todayKey) ? current : [...current, todayKey],
       );
-      return null;
+      const sparkPlan = await fetchOrCreateSparkPlan({
+        uid: targetUid,
+        dayKey: todayKey,
+        age: ageOverride ?? profile?.yas ?? 25,
+        today: normalizedDay,
+        goals: GOALS,
+        score: dailyScore,
+      });
+      return { cloudResult: null, sparkPlan };
     }
-    return saveDay({ ...todayData, zamanDilimi: timeZone });
+    const cloudResult = await saveDay({ ...normalizedDay, zamanDilimi: timeZone });
+    return { cloudResult, sparkPlan: null };
   }
 
   async function handleSaveDay() {
@@ -1508,29 +1546,33 @@ function App() {
 
     setSaving(true);
     try {
-      const result = await saveCurrentDay();
-      if (result) {
+      const { cloudResult, sparkPlan } = await saveCurrentDay();
+      if (cloudResult) {
         setTodayPlan({
-          gunKey: result.gunKey,
-          yarinGun: getNextDayKey(result.gunKey),
-          plan: result.plan,
-          kaynak: result.planKaynak,
+          gunKey: cloudResult.gunKey,
+          yarinGun: getNextDayKey(cloudResult.gunKey),
+          plan: cloudResult.plan,
+          kaynak: cloudResult.planKaynak,
           durum: 'hazir',
         });
-        setNewBadges(result.yeniRozetler);
+        setNewBadges(cloudResult.yeniRozetler);
         setNotice(
-          result.yeniRozetler.length > 0
-            ? `Günün kaydedildi! Yeni rozet: ${result.yeniRozetler.join(', ')} 🎉`
-            : `Günün kaydedildi! Serin ${result.streak.güncel} gün oldu. 🌼`,
+          cloudResult.yeniRozetler.length > 0
+            ? `Günün kaydedildi! Yeni rozet: ${cloudResult.yeniRozetler.join(', ')} 🎉`
+            : `Günün kaydedildi! Serin ${cloudResult.streak.güncel} gün oldu. 🌼`,
         );
       } else {
         const streak = calculateLocalStreak(
           savedDayKeys.includes(todayKey) ? savedDayKeys : [...savedDayKeys, todayKey],
           todayKey,
         );
-        setTodayPlan(null);
+        setTodayPlan(sparkPlan);
         setNewBadges([]);
-        setNotice(`Günün hesabına kaydedildi! Serin ${streak} gün oldu. 🌼`);
+        setNotice(
+          sparkPlan?.kaynak === 'n8n'
+            ? `Günün kaydedildi ve n8n planın hazır! Serin ${streak} gün oldu. 🌼`
+            : `Günün hesabına kaydedildi! Serin ${streak} gün oldu. 🌼`,
+        );
       }
     } catch (error) {
       setNotice(getErrorMessage(error));
@@ -1587,7 +1629,7 @@ function App() {
           onaylandi: data.onaylandi,
         });
       }
-      const result = await saveCurrentDay();
+      const { cloudResult, sparkPlan } = await saveCurrentDay(currentUser.uid, data.yas);
       setProfile({
         ad: data.ad,
         yas: data.yas,
@@ -1602,26 +1644,28 @@ function App() {
           sonKayitGunu: todayKey,
         },
       });
-      if (result) {
+      if (cloudResult) {
         setTodayPlan({
-          gunKey: result.gunKey,
-          yarinGun: getNextDayKey(result.gunKey),
-          plan: result.plan,
-          kaynak: result.planKaynak,
+          gunKey: cloudResult.gunKey,
+          yarinGun: getNextDayKey(cloudResult.gunKey),
+          plan: cloudResult.plan,
+          kaynak: cloudResult.planKaynak,
           durum: 'hazir',
         });
-        setNewBadges(result.yeniRozetler);
+        setNewBadges(cloudResult.yeniRozetler);
       } else {
-        setTodayPlan(null);
+        setTodayPlan(sparkPlan);
         setNewBadges([]);
       }
       setRegisterOpen(false);
       setNotice(
-        result
-          ? result.yeniRozetler.length > 0
-            ? `Hoş geldin, ${data.ad}! Yeni rozet: ${result.yeniRozetler.join(', ')} 🎉`
+        cloudResult
+          ? cloudResult.yeniRozetler.length > 0
+            ? `Hoş geldin, ${data.ad}! Yeni rozet: ${cloudResult.yeniRozetler.join(', ')} 🎉`
             : `Hoş geldin, ${data.ad}! Bugünün kaydedildi. 🐝`
-          : `Hoş geldin, ${data.ad}! Profilin ve bugünün kaydedildi. 🐝`,
+          : sparkPlan?.kaynak === 'n8n'
+            ? `Hoş geldin, ${data.ad}! Profilin, bugünün ve n8n planın kaydedildi. 🐝`
+            : `Hoş geldin, ${data.ad}! Profilin ve bugünün kaydedildi. 🐝`,
       );
     } catch (error) {
       setRegisterError(getErrorMessage(error));
@@ -1658,6 +1702,7 @@ function App() {
       return;
     }
     try {
+      anonymousSignInStarted.current = false;
       await signOut(auth);
       setNotice('Oturum kapatıldı. Yeni anonim oturumun hazır.');
     } catch (error) {
@@ -1714,7 +1759,9 @@ function App() {
         )}
         {sparkDemoMode && !previewMode && (
           <div className="connection-banner connection-banner--preview" role="status">
-            Ücretsiz demo · profil ve günlük kayıtlar hesabına kaydedilir. Sunucu ve fotoğraf özellikleri şimdilik kapalı.
+            {isClientN8nConfigured
+              ? 'Ücretsiz Firebase Spark + n8n Cloud · profil, günlük kayıtlar ve yarın planı aktif.'
+              : 'Ücretsiz demo · profil ve günlük kayıtlar hesabına kaydedilir. Sunucu ve fotoğraf özellikleri şimdilik kapalı.'}
           </div>
         )}
         {authError && (
@@ -1948,6 +1995,7 @@ function App() {
         <RegistrationDialog
           busy={saving}
           error={registerError}
+          requireCredentials={Boolean(!user || user.isAnonymous)}
           sparkDemoMode={sparkDemoMode}
           onClose={() => {
             if (!saving) {
