@@ -6,6 +6,102 @@ export interface DailyData {
   ogun: number;
 }
 
+export type MealType = 'sabah' | 'ogle' | 'aksam' | 'atistirmalik';
+export type GoalType = 'kilo_ver' | 'koru' | 'kas_kazan';
+export type ActivityLevel = 'sedanter' | 'hafif' | 'orta' | 'aktif';
+export type WeeklyPaceKg = 0.25 | 0.5 | 0.75;
+
+export interface MacroTargets {
+  karb: number;
+  protein: number;
+  yag: number;
+}
+
+export interface MacroRatios {
+  karbPct: number;
+  proteinPct: number;
+  yagPct: number;
+}
+
+export interface BodyProfile {
+  boyCm: number;
+  kiloKg: number;
+  hedefKiloKg: number;
+  hedefTipi: GoalType;
+  haftalikHizKg: WeeklyPaceKg;
+  aktiviteDuzeyi: ActivityLevel;
+  gunlukKaloriHedefi: number;
+  makroOranlari: MacroRatios;
+  makroHedefleri: MacroTargets;
+  vki: number;
+  vkiKategori: string;
+  kisiyeBakisOzeti?: OnboardingOverview | null;
+}
+
+export interface OnboardingOverview {
+  baslik: string;
+  vkiYorumu: string;
+  kaloriStratejisi: string;
+  ilkAdimlar: string[];
+  motivasyon: string;
+  kaynak: 'gemini' | 'yerel';
+}
+
+export interface FoodEntry {
+  id: string;
+  ad: string;
+  ogun: MealType;
+  porsiyon: string;
+  kalori: number;
+  karb: number;
+  protein: number;
+  yag: number;
+  lif: number;
+  kaynak: 'ai' | 'barkod' | 'hazir' | 'hizli';
+  saglikPuani?: number;
+  degerlendirme?: string;
+  barkod?: string;
+  eklenmeZamani: number;
+}
+
+export interface ExerciseEntry {
+  id: string;
+  ad: string;
+  sureDk: number;
+  yakilanKcal: number;
+  eklenmeZamani: number;
+}
+
+export interface DailyNutritionLog {
+  yemekler: FoodEntry[];
+  egzersizler: ExerciseEntry[];
+  sebzePorsiyon: number;
+  meyvePorsiyon: number;
+  kiloKg: number | null;
+}
+
+export interface RichDailySummary {
+  gunKey: string;
+  yarinGun: string;
+  skor: number;
+  kaloriOzeti: {
+    hedef: number;
+    alinan: number;
+    yakilan: number;
+    kalan: number;
+  };
+  makroOzeti: {
+    karb: number;
+    protein: number;
+    yag: number;
+  };
+  gununAnalizi: string;
+  gucluYanlar: string[];
+  gelisimOnerisi: string;
+  plan: TomorrowPlan;
+  kaynak: 'gemini' | 'n8n' | 'sablon';
+}
+
 export interface StreakData {
   güncel: number;
   enUzun: number;

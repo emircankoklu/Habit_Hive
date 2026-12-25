@@ -38,21 +38,58 @@ import {
   supportsDeviceScreenTime,
 } from './screenTime';
 import type {
+  ActivityLevel,
   BadgeProgress,
+  BodyProfile,
   CompleteProfileInput,
   DailyData,
+  DailyNutritionLog,
+  ExerciseEntry,
+  FoodEntry,
   Gender,
+  GoalType,
+  MacroRatios,
+  MealType,
+  OnboardingOverview,
   ProfileData,
+  RichDailySummary,
   SaveDayResult,
   StoredPlan,
+  WeeklyPaceKg,
 } from './contracts';
 import { completeProfile, saveDay } from './cloudFunctions';
 import { compressPhoto, MAX_IMAGE_BYTES } from './image';
 import {
-  fetchOrCreateSparkPlan,
   isClientN8nConfigured,
   loadCachedSparkPlan,
 } from './n8nPlan';
+import { NutritionDiary } from './NutritionDiary';
+import { FoodLoggerModal } from './FoodLoggerModal';
+import {
+  DailySummaryModal,
+  OnboardingOverviewModal,
+  QuickActionSheet,
+} from './CelebrationModals';
+import { SparkCommunity } from './SparkCommunity';
+import { ProgressTwin, type SavedDayHistoryItem } from './ProgressTwin';
+import {
+  ACTIVITY_LABELS,
+  buildBodyProfile,
+  calculateBMI,
+  calculateCombinedDailyScore,
+  calculateMacroTargets,
+  DEFAULT_MACRO_RATIOS,
+  EMPTY_NUTRITION_LOG,
+  GOAL_LABELS,
+  summarizeNutritionDay,
+} from './nutrition';
+import {
+  generateOnboardingOverviewWithGemini,
+  generateRichDailySummary,
+  getActiveGeminiKeyCount,
+  getStoredGeminiKeys,
+  saveGeminiKeys,
+} from './geminiService';
 
 const WeekTwo = lazy(() => import('./WeekTwo'));
 const HoneyTwin = lazy(() => import('./HoneyTwin'));
@@ -63,19 +100,11 @@ type CounterKey = keyof DailyData;
 type CounterSettings = Record<CounterKey, number>;
 
 const EMPTY_DAY: DailyData = { adim: 0, su: 0, ogun: 0 };
-const GOALS: DailyData = { adim: 8_000, su: 8, ogun: 3 };
 const MAX_DAILY_MEALS = 6;
 const MAX_DAILY_VALUES: DailyData = { adim: 100_000, su: 30, ogun: MAX_DAILY_MEALS };
 const DEFAULT_COUNTER_SETTINGS: CounterSettings = { adim: 1_000, su: 1, ogun: 1 };
 const COUNTER_SETTINGS_STORAGE_KEY = 'habithive-counter-step-';
 const SCREEN_TIME_CONSENT_KEY_PREFIX = 'habithive-screen-time-consent-';
-
-function calculateDailyScore(data: DailyData): number {
-  const stepProgress = Math.min(Math.max(data.adim, 0), GOALS.adim) / GOALS.adim;
-  const waterProgress = Math.min(Math.max(data.su, 0), GOALS.su) / GOALS.su;
-  const mealProgress = Math.min(Math.max(data.ogun, 0), GOALS.ogun) / GOALS.ogun;
-  return Math.round(((stepProgress + waterProgress + mealProgress) / 3) * 100);
-}
 
 function loadCounterSettings(): CounterSettings {
   const loadStep = (key: CounterKey): number => {
@@ -95,14 +124,172 @@ function loadCounterSettings(): CounterSettings {
 const previewMode = import.meta.env.VITE_PREVIEW_MODE === 'true';
 const sparkDemoMode = import.meta.env.VITE_SPARK_MODE !== 'false';
 const tabs: { key: TabKey; label: string; icon: string }[] = [
-  { key: 'today', label: 'Bugün', icon: '☀️' },
+  { key: 'today', label: 'Günlük', icon: '☀️' },
+  { key: 'whatif', label: 'İlerleme', icon: '📈' },
   { key: 'hive', label: 'Kovan', icon: '🐝' },
-  { key: 'whatif', label: 'İkiz', icon: '🍯' },
   { key: 'buzz', label: 'Vızıltı', icon: '💬' },
   { key: 'badges', label: 'Rozetler', icon: '🏅' },
-  { key: 'practice', label: 'Alıştırma', icon: '🧩' },
   { key: 'profile', label: 'Profil', icon: '👤' },
 ];
+
+const DEFAULT_BODY_PROFILE: BodyProfile = buildBodyProfile({
+  age: 26,
+  gender: 'belirtmek istemiyorum',
+  heightCm: 170,
+  weightKg: 70,
+  targetWeightKg: 66,
+  goalType: 'kilo_ver',
+  weeklyPaceKg: 0.5,
+  activityLevel: 'hafif',
+});
+
+function toNutritionLog(data: DocumentData | undefined): DailyNutritionLog {
+  if (!data) {
+    return EMPTY_NUTRITION_LOG;
+  }
+  const yemekler = Array.isArray(data.yemekler)
+    ? data.yemekler.filter(
+        (item): item is FoodEntry =>
+          typeof item === 'object' &&
+          item !== null &&
+          typeof item.id === 'string' &&
+          typeof item.ad === 'string' &&
+          typeof item.kalori === 'number',
+      )
+    : [];
+  const egzersizler = Array.isArray(data.egzersizler)
+    ? data.egzersizler.filter(
+        (item): item is ExerciseEntry =>
+          typeof item === 'object' &&
+          item !== null &&
+          typeof item.id === 'string' &&
+          typeof item.ad === 'string' &&
+          typeof item.yakilanKcal === 'number',
+      )
+    : [];
+  return {
+    yemekler,
+    egzersizler,
+    sebzePorsiyon: typeof data.sebzePorsiyon === 'number' ? data.sebzePorsiyon : 0,
+    meyvePorsiyon: typeof data.meyvePorsiyon === 'number' ? data.meyvePorsiyon : 0,
+    kiloKg: typeof data.kiloKg === 'number' ? data.kiloKg : null,
+  };
+}
+
+function toBodyProfile(data: DocumentData | undefined): BodyProfile | null {
+  if (!data || typeof data.boyCm !== 'number' || typeof data.kiloKg !== 'number') {
+    return null;
+  }
+  const ratios =
+    typeof data.makroOranlari === 'object' && data.makroOranlari !== null
+      ? (data.makroOranlari as MacroRatios)
+      : DEFAULT_MACRO_RATIOS;
+  const kalori = typeof data.gunlukKaloriHedefi === 'number' ? data.gunlukKaloriHedefi : 2000;
+  return {
+    boyCm: data.boyCm,
+    kiloKg: data.kiloKg,
+    hedefKiloKg: typeof data.hedefKiloKg === 'number' ? data.hedefKiloKg : data.kiloKg,
+    hedefTipi:
+      data.hedefTipi === 'koru' || data.hedefTipi === 'kas_kazan' ? data.hedefTipi : 'kilo_ver',
+    haftalikHizKg:
+      data.haftalikHizKg === 0.25 || data.haftalikHizKg === 0.75 ? data.haftalikHizKg : 0.5,
+    aktiviteDuzeyi:
+      data.aktiviteDuzeyi === 'sedanter' ||
+      data.aktiviteDuzeyi === 'orta' ||
+      data.aktiviteDuzeyi === 'aktif'
+        ? data.aktiviteDuzeyi
+        : 'hafif',
+    gunlukKaloriHedefi: kalori,
+    makroOranlari: ratios,
+    makroHedefleri: calculateMacroTargets(kalori, ratios),
+    vki: typeof data.vki === 'number' ? data.vki : calculateBMI(data.kiloKg, data.boyCm).bmi,
+    vkiKategori:
+      typeof data.vkiKategori === 'string'
+        ? data.vkiKategori
+        : calculateBMI(data.kiloKg, data.boyCm).category,
+    kisiyeBakisOzeti: (data.kisiyeBakisOzeti as OnboardingOverview | undefined) ?? null,
+  };
+}
+
+function buildSparkBadges(params: {
+  todayKey: string;
+  streak: number;
+  habits: DailyData;
+  nutrition: DailyNutritionLog;
+  bodyProfile: BodyProfile;
+  savedCount: number;
+}): BadgeProgress[] {
+  const weekStart = getWeekStartKey(params.todayKey);
+  const monthKey = params.todayKey.slice(0, 7);
+  const summary = summarizeNutritionDay(
+    params.nutrition,
+    params.habits.adim,
+    params.bodyProfile.gunlukKaloriHedefi,
+  );
+  const produceCount = params.nutrition.sebzePorsiyon + params.nutrition.meyvePorsiyon;
+  return [
+    {
+      id: `weekly-streak_${weekStart}`,
+      donem: 'haftalik',
+      donemAnahtari: weekStart,
+      ad: 'Haftanın istikrarlısı',
+      aciklama: '7 gün üst üste gününü kaydet.',
+      ilerleme: Math.min(7, params.streak),
+      hedef: 7,
+      kazanildi: params.streak >= 7,
+    },
+    {
+      id: `weekly-protein_${weekStart}`,
+      donem: 'haftalik',
+      donemAnahtari: weekStart,
+      ad: 'Protein ustası',
+      aciklama: `Bugün ${params.bodyProfile.makroHedefleri.protein} g protein hedefine ulaş.`,
+      ilerleme: Math.min(params.bodyProfile.makroHedefleri.protein, summary.proteinG),
+      hedef: params.bodyProfile.makroHedefleri.protein,
+      kazanildi: summary.proteinG >= params.bodyProfile.makroHedefleri.protein,
+    },
+    {
+      id: `weekly-water_${weekStart}`,
+      donem: 'haftalik',
+      donemAnahtari: weekStart,
+      ad: 'Su dostu',
+      aciklama: 'Bugün 8 bardak su hedefini tamamla.',
+      ilerleme: Math.min(8, params.habits.su),
+      hedef: 8,
+      kazanildi: params.habits.su >= 8,
+    },
+    {
+      id: `weekly-produce_${weekStart}`,
+      donem: 'haftalik',
+      donemAnahtari: weekStart,
+      ad: 'Yeşil denge',
+      aciklama: 'Günde 4 porsiyon sebze ve meyve tüket.',
+      ilerleme: Math.min(4, produceCount),
+      hedef: 4,
+      kazanildi: produceCount >= 4,
+    },
+    {
+      id: `monthly-steps_${monthKey}`,
+      donem: 'aylik',
+      donemAnahtari: monthKey,
+      ad: 'Adım adım',
+      aciklama: 'Günlük 8.000 adım hedefini tamamla.',
+      ilerleme: Math.min(8000, params.habits.adim),
+      hedef: 8000,
+      kazanildi: params.habits.adim >= 8000,
+    },
+    {
+      id: `monthly-streak_${monthKey}`,
+      donem: 'aylik',
+      donemAnahtari: monthKey,
+      ad: 'Bir ayın ritmi',
+      aciklama: 'Toplam 30 gün kayıt tamamla.',
+      ilerleme: Math.min(30, Math.max(params.streak, params.savedCount)),
+      hedef: 30,
+      kazanildi: Math.max(params.streak, params.savedCount) >= 30,
+    },
+  ];
+}
 
 function getLocalDayKey(date: Date, timeZone: string): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -461,6 +648,7 @@ function ScreenTimeCard({
 function ProfilePage({
   user,
   profile,
+  bodyProfile,
   theme,
   avatarUrl,
   avatarError,
@@ -478,12 +666,15 @@ function ProfilePage({
   onCounterSettingChange,
   onEnableScreenTime,
   onDisableScreenTime,
+  onSaveBodyProfile,
+  onGeminiKeysUpdated,
   onRegister,
   onAvatarSelected,
   onLogout,
 }: {
   user: User | null;
   profile: ProfileData | null;
+  bodyProfile: BodyProfile | null;
   theme: Theme;
   avatarUrl: string | null;
   avatarError: string;
@@ -501,6 +692,8 @@ function ProfilePage({
   onCounterSettingChange: (key: CounterKey, value: number) => void;
   onEnableScreenTime: () => void;
   onDisableScreenTime: () => void;
+  onSaveBodyProfile: (next: BodyProfile) => Promise<void>;
+  onGeminiKeysUpdated: () => void;
   onRegister: () => void;
   onAvatarSelected: (file: File) => void;
   onLogout: () => void;
@@ -510,10 +703,32 @@ function ProfilePage({
   const [loginError, setLoginError] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
   const [screenTimeDisclosureAccepted, setScreenTimeDisclosureAccepted] = useState(screenTimeConsent);
+  const [heightDraft, setHeightDraft] = useState(String(bodyProfile?.boyCm ?? 170));
+  const [weightDraft, setWeightDraft] = useState(String(bodyProfile?.kiloKg ?? 70));
+  const [targetWeightDraft, setTargetWeightDraft] = useState(String(bodyProfile?.hedefKiloKg ?? 66));
+  const [goalDraft, setGoalDraft] = useState<GoalType>(bodyProfile?.hedefTipi ?? 'kilo_ver');
+  const [activityDraft, setActivityDraft] = useState<ActivityLevel>(bodyProfile?.aktiviteDuzeyi ?? 'hafif');
+  const [paceDraft, setPaceDraft] = useState<WeeklyPaceKg>(bodyProfile?.haftalikHizKg ?? 0.5);
+  const [bodyBusy, setBodyBusy] = useState(false);
+  const storedKeys = getStoredGeminiKeys();
+  const [geminiKey1, setGeminiKey1] = useState(storedKeys.key1);
+  const [geminiKey2, setGeminiKey2] = useState(storedKeys.key2);
+  const [geminiSavedNote, setGeminiSavedNote] = useState('');
   const hasAccount = Boolean(user && !user.isAnonymous);
   const canUploadAvatar = Boolean(
     user && !user.isAnonymous && storageAvailable && !isPreview && !isSparkDemo,
   );
+
+  useEffect(() => {
+    if (bodyProfile) {
+      setHeightDraft(String(bodyProfile.boyCm));
+      setWeightDraft(String(bodyProfile.kiloKg));
+      setTargetWeightDraft(String(bodyProfile.hedefKiloKg));
+      setGoalDraft(bodyProfile.hedefTipi);
+      setActivityDraft(bodyProfile.aktiviteDuzeyi);
+      setPaceDraft(bodyProfile.haftalikHizKg);
+    }
+  }, [bodyProfile]);
 
   useEffect(() => {
     setScreenTimeDisclosureAccepted(screenTimeConsent);
@@ -597,6 +812,128 @@ function ProfilePage({
               : 'JPEG, PNG veya WebP · en fazla 5 MB · yüklemeden önce küçültülür.'}
         </p>
         {avatarError && <p className="form-error" role="alert">{avatarError}</p>}
+      </section>
+
+      <section className="profile-card profile-body-card" aria-labelledby="profile-body-title">
+        <div>
+          <p className="eyebrow">VÜCUT & ZAYIFLAMA PROGRAMI</p>
+          <h2 id="profile-body-title">Boy, Kilo ve Kalori Hedefin</h2>
+          <p>
+            VKİ: <strong>{bodyProfile?.vki ?? '—'}</strong> ({bodyProfile?.vkiKategori ?? 'Belirlenmedi'}) · Günlük hedef:{' '}
+            <strong>{bodyProfile?.gunlukKaloriHedefi ?? 2000} kcal</strong>
+          </p>
+        </div>
+        <div className="body-form-grid">
+          <label>
+            Boy (cm)
+            <input type="number" min="100" max="250" value={heightDraft} onChange={(e) => setHeightDraft(e.target.value)} />
+          </label>
+          <label>
+            Kilo (kg)
+            <input type="number" step="0.1" min="25" max="300" value={weightDraft} onChange={(e) => setWeightDraft(e.target.value)} />
+          </label>
+          <label>
+            Hedef Kilo (kg)
+            <input type="number" step="0.1" min="25" max="300" value={targetWeightDraft} onChange={(e) => setTargetWeightDraft(e.target.value)} />
+          </label>
+          <label>
+            Program Hedefi
+            <select value={goalDraft} onChange={(e) => setGoalDraft(e.target.value as GoalType)}>
+              {(Object.keys(GOAL_LABELS) as GoalType[]).map((k) => (
+                <option key={k} value={k}>{GOAL_LABELS[k]}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Aktivite Düzeyi
+            <select value={activityDraft} onChange={(e) => setActivityDraft(e.target.value as ActivityLevel)}>
+              {(Object.keys(ACTIVITY_LABELS) as ActivityLevel[]).map((k) => (
+                <option key={k} value={k}>{ACTIVITY_LABELS[k]}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Haftalık Hız
+            <select value={paceDraft} onChange={(e) => setPaceDraft(Number(e.target.value) as WeeklyPaceKg)}>
+              <option value={0.25}>0.25 kg / hafta (Sakin)</option>
+              <option value={0.5}>0.50 kg / hafta (Dengeli)</option>
+              <option value={0.75}>0.75 kg / hafta (Hızlı)</option>
+            </select>
+          </label>
+        </div>
+        <button
+          className="primary-button compact-btn"
+          type="button"
+          disabled={bodyBusy}
+          onClick={() => {
+            const h = Number(heightDraft);
+            const w = Number(weightDraft);
+            const tw = Number(targetWeightDraft);
+            if (!Number.isFinite(h) || h < 100 || h > 250 || !Number.isFinite(w) || w < 25 || w > 300) {
+              return;
+            }
+            setBodyBusy(true);
+            const nextProfile = buildBodyProfile({
+              age: profile?.yas || 26,
+              gender: profile?.cinsiyet ?? 'belirtmek istemiyorum',
+              heightCm: h,
+              weightKg: w,
+              targetWeightKg: Number.isFinite(tw) && tw >= 25 && tw <= 300 ? tw : w,
+              goalType: goalDraft,
+              weeklyPaceKg: paceDraft,
+              activityLevel: activityDraft,
+              macroRatios: bodyProfile?.makroOranlari,
+              overview: bodyProfile?.kisiyeBakisOzeti,
+            });
+            void onSaveBodyProfile(nextProfile).finally(() => setBodyBusy(false));
+          }}
+        >
+          {bodyBusy ? 'Kaydediliyor…' : 'Vücut & Kalori Hedefini Güncelle'}
+        </button>
+      </section>
+
+      <section className="profile-card profile-gemini-card" aria-labelledby="profile-gemini-title">
+        <div>
+          <p className="eyebrow">YAPAY ZEKA MOTORU · ÇİFT ANAHTAR</p>
+          <h2 id="profile-gemini-title">Gemini API Anahtarları ({getActiveGeminiKeyCount()} aktif)</h2>
+          <p>
+            Yemek fotoğrafı, doğal dil kalori analizi, VKİ özeti ve gün sonu akıllı planı için 2 adede kadar Gemini API anahtarı bağlayabilirsin. Anahtar 1 kota sınırına ulaşırsa otomatik olarak Anahtar 2 kullanılır.
+          </p>
+        </div>
+        <div className="gemini-keys-grid">
+          <label>
+            Gemini API Key 1
+            <input
+              type="password"
+              placeholder="AIza..."
+              value={geminiKey1}
+              onChange={(e) => setGeminiKey1(e.target.value)}
+            />
+          </label>
+          <label>
+            Gemini API Key 2 (Yedek)
+            <input
+              type="password"
+              placeholder="AIza..."
+              value={geminiKey2}
+              onChange={(e) => setGeminiKey2(e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="gemini-keys-actions">
+          <button
+            className="primary-button compact-btn"
+            type="button"
+            onClick={() => {
+              saveGeminiKeys(geminiKey1, geminiKey2);
+              onGeminiKeysUpdated();
+              setGeminiSavedNote('Gemini API anahtarları bu cihaza kaydedildi.');
+            }}
+          >
+            Anahtarları Kaydet
+          </button>
+          {geminiSavedNote && <span className="field-hint">{geminiSavedNote}</span>}
+        </div>
       </section>
 
       <section className="profile-card profile-settings" aria-labelledby="profile-settings-title">
@@ -802,135 +1139,6 @@ function ProfilePage({
   );
 }
 
-function filledCells(value: number, target: number): number {
-  return Math.min(4, Math.floor((value / target) * 4));
-}
-
-function Honeycomb({ value, target, label }: { value: number; target: number; label: string }) {
-  const filled = filledCells(value, target);
-  return (
-    <div className="honeycomb" role="img" aria-label={`${label}: dört petek hücresinden ${filled} tanesi dolu`}>
-      {Array.from({ length: 4 }, (_, index) => (
-        <span
-          className={`hex-cell${index < filled ? ' is-filled' : ''}`}
-          key={`${label}-${index}`}
-        />
-      ))}
-    </div>
-  );
-}
-
-function AnimatedBee() {
-  return (
-    <span className="metric-mascot" aria-hidden="true">
-      <span className="metric-mascot__orbit" />
-      <svg className="metric-mascot__bee" viewBox="0 0 48 48" focusable="false">
-        <ellipse className="metric-mascot__wing metric-mascot__wing--left" cx="19" cy="15" rx="6" ry="9" />
-        <ellipse className="metric-mascot__wing metric-mascot__wing--right" cx="29" cy="14" rx="6" ry="9" />
-        <path d="M18 31 14 36m12-5 2 6" fill="none" stroke="#704716" strokeLinecap="round" strokeWidth="2" />
-        <ellipse cx="22" cy="26" rx="12" ry="8" fill="#f7c64e" />
-        <path d="M19 19v14m7-14v14" fill="none" stroke="#704716" strokeLinecap="round" strokeWidth="4" />
-        <circle cx="34" cy="26" r="7" fill="#f7c64e" />
-        <circle cx="36" cy="24.5" r="1" fill="#173a35" />
-        <path d="M39 28c1.5 1 2.7.5 3.3-.7M31 19c.5-3 2-4.8 4-5" fill="none" stroke="#704716" strokeLinecap="round" strokeWidth="1.5" />
-        <circle cx="38" cy="29" r="1.4" fill="#f18f7e" />
-      </svg>
-      <span className="metric-mascot__spark metric-mascot__spark--one">✦</span>
-      <span className="metric-mascot__spark metric-mascot__spark--two">·</span>
-    </span>
-  );
-}
-
-function ProgressCard({
-  iconImage,
-  label,
-  value,
-  target,
-  unit,
-  maxValue,
-  increment,
-  onDecrease,
-  onIncrease,
-}: {
-  iconImage: string;
-  label: string;
-  value: number;
-  target: number;
-  unit: string;
-  maxValue: number;
-  increment: number;
-  onDecrease: () => void;
-  onIncrease: () => void;
-}) {
-  const complete = value >= target;
-  const atMaximum = value >= maxValue;
-  const [interactionKey, setInteractionKey] = useState(0);
-  const [mascotKey, setMascotKey] = useState(0);
-
-  function increaseValue() {
-    if (atMaximum) {
-      return;
-    }
-    onIncrease();
-    setInteractionKey((key) => key + 1);
-    setMascotKey((key) => key + 1);
-  }
-
-  function decreaseValue() {
-    onDecrease();
-    setInteractionKey((key) => key + 1);
-    setMascotKey((key) => key + 1);
-  }
-
-  return (
-    <article className="progress-card">
-      <div className="progress-heading">
-        <span className="metric-icon" aria-hidden="true">
-          <img src={iconImage} alt="" />
-        </span>
-        <div>
-          <h3>{label}</h3>
-          <p>
-            {`Hedef: ${target.toLocaleString('tr-TR')} ${unit} · Üst sınır: ${maxValue.toLocaleString('tr-TR')} ${unit}`}
-          </p>
-        </div>
-        <AnimatedBee key={mascotKey} />
-        <span className={`goal-status${complete ? ' is-complete' : ''}`}>
-          {complete ? 'Tamam' : `${Math.min(100, Math.round((value / target) * 100))}%`}
-        </span>
-      </div>
-      <Honeycomb value={value} target={target} label={label} />
-      <div className="progress-controls">
-        <button
-          className="step-button step-button--minus"
-          type="button"
-          onClick={decreaseValue}
-          disabled={value <= 0}
-          aria-label={value <= 0 ? `${label} sıfırda` : `${label} azalt (${increment.toLocaleString('tr-TR')} ${unit})`}
-        >
-          <span aria-hidden="true">−</span>
-        </button>
-        <div className="metric-value" aria-live="polite">
-          <strong className="metric-count" key={interactionKey}>{value.toLocaleString('tr-TR')}</strong>
-          <span>{unit}</span>
-        </div>
-        <button
-          className="step-button step-button--plus"
-          type="button"
-          onClick={increaseValue}
-          disabled={atMaximum}
-          aria-label={atMaximum
-            ? `${label} günlük üst sınırına ulaştı`
-            : `${label} artır (${increment.toLocaleString('tr-TR')} ${unit})`}
-          title={atMaximum ? `Günlük üst sınır: ${maxValue} ${unit}` : undefined}
-        >
-          <span aria-hidden="true">+</span>
-        </button>
-      </div>
-    </article>
-  );
-}
-
 function RegistrationDialog({
   busy,
   error,
@@ -944,21 +1152,60 @@ function RegistrationDialog({
   requireCredentials: boolean;
   sparkDemoMode: boolean;
   onClose: () => void;
-  onSubmit: (data: CompleteProfileInput & { email: string; password: string }) => Promise<void>;
+  onSubmit: (
+    data: CompleteProfileInput & {
+      email: string;
+      password: string;
+      heightCm: number;
+      weightKg: number;
+      targetWeightKg: number;
+      goalType: GoalType;
+      weeklyPaceKg: WeeklyPaceKg;
+      activityLevel: ActivityLevel;
+    },
+  ) => Promise<void>;
 }) {
   const [name, setName] = useState('');
-  const [age, setAge] = useState('');
+  const [age, setAge] = useState('25');
   const [gender, setGender] = useState<Gender>('belirtmek istemiyorum');
+  const [heightCm, setHeightCm] = useState('170');
+  const [weightKg, setWeightKg] = useState('70');
+  const [targetWeightKg, setTargetWeightKg] = useState('65');
+  const [goalType, setGoalType] = useState<GoalType>('kilo_ver');
+  const [weeklyPaceKg, setWeeklyPaceKg] = useState<WeeklyPaceKg>(0.5);
+  const [activityLevel, setActivityLevel] = useState<ActivityLevel>('hafif');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [consent, setConsent] = useState(false);
   const [formError, setFormError] = useState('');
 
+  const previewHeight = Number(heightCm) || 170;
+  const previewWeight = Number(weightKg) || 70;
+  const previewBmi = calculateBMI(previewWeight, previewHeight);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsedAge = Number(age);
+    const parsedHeight = Math.round(Number(heightCm));
+    const parsedWeight = Number(weightKg);
+    const parsedTargetWeight = Number(targetWeightKg);
     if (!name.trim() || parsedAge < 10 || parsedAge > 120 || !Number.isInteger(parsedAge)) {
       setFormError('Adını yaz ve yaşını 10 ile 120 arasında gir.');
+      return;
+    }
+    if (!Number.isFinite(parsedHeight) || parsedHeight < 100 || parsedHeight > 250) {
+      setFormError('Boyunu 100 ile 250 cm arasında gir.');
+      return;
+    }
+    if (
+      !Number.isFinite(parsedWeight) ||
+      parsedWeight < 25 ||
+      parsedWeight > 300 ||
+      !Number.isFinite(parsedTargetWeight) ||
+      parsedTargetWeight < 25 ||
+      parsedTargetWeight > 300
+    ) {
+      setFormError('Kilo ve hedef kilonu 25 ile 300 kg arasında gir.');
       return;
     }
     if (!consent) {
@@ -973,6 +1220,12 @@ function RegistrationDialog({
       onaylandi: consent,
       email: email.trim(),
       password,
+      heightCm: parsedHeight,
+      weightKg: Math.round(parsedWeight * 10) / 10,
+      targetWeightKg: Math.round(parsedTargetWeight * 10) / 10,
+      goalType,
+      weeklyPaceKg,
+      activityLevel,
     });
   }
 
@@ -987,9 +1240,9 @@ function RegistrationDialog({
           ×
         </button>
         <span className="dialog-bee" aria-hidden="true">🐝</span>
-        <p className="eyebrow">GÜNÜN SANA AİT KALSIN</p>
+        <p className="eyebrow">KİŞİSEL BESLENME & KALORİ PLANI</p>
         <h2 id="registration-title">Kovanına hoş geldin</h2>
-        <p className="dialog-intro">Günlük ilerlemeni saklamak için hesabını oluştur. Bugünkü verilerin hesabına taşınacak.</p>
+        <p className="dialog-intro">Boy, kilo ve hedef bilgilerini gir; VKİ analizini ve günlük kalori hedefini hemen çıkaralım.</p>
         <form className="registration-form" onSubmit={(event) => void submit(event)}>
           <label>
             Adın
@@ -1018,6 +1271,76 @@ function RegistrationDialog({
               </select>
             </label>
           </div>
+          <div className="form-row form-row--three">
+            <label>
+              Boy (cm)
+              <input
+                inputMode="numeric"
+                max="250"
+                min="100"
+                onChange={(event) => setHeightCm(event.target.value)}
+                required
+                type="number"
+                value={heightCm}
+              />
+            </label>
+            <label>
+              Kilo (kg)
+              <input
+                inputMode="decimal"
+                max="300"
+                min="25"
+                step="0.1"
+                onChange={(event) => setWeightKg(event.target.value)}
+                required
+                type="number"
+                value={weightKg}
+              />
+            </label>
+            <label>
+              Hedef (kg)
+              <input
+                inputMode="decimal"
+                max="300"
+                min="25"
+                step="0.1"
+                onChange={(event) => setTargetWeightKg(event.target.value)}
+                required
+                type="number"
+                value={targetWeightKg}
+              />
+            </label>
+          </div>
+          <div className="form-row">
+            <label>
+              Hedefin
+              <select onChange={(e) => setGoalType(e.target.value as GoalType)} value={goalType}>
+                {(Object.keys(GOAL_LABELS) as GoalType[]).map((key) => (
+                  <option key={key} value={key}>{GOAL_LABELS[key]}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Haftalık Hız
+              <select onChange={(e) => setWeeklyPaceKg(Number(e.target.value) as WeeklyPaceKg)} value={weeklyPaceKg}>
+                <option value={0.25}>0.25 kg / hafta</option>
+                <option value={0.5}>0.50 kg / hafta</option>
+                <option value={0.75}>0.75 kg / hafta</option>
+              </select>
+            </label>
+          </div>
+          <label>
+            Aktivite Düzeyin
+            <select onChange={(e) => setActivityLevel(e.target.value as ActivityLevel)} value={activityLevel}>
+              {(Object.keys(ACTIVITY_LABELS) as ActivityLevel[]).map((key) => (
+                <option key={key} value={key}>{ACTIVITY_LABELS[key]}</option>
+              ))}
+            </select>
+          </label>
+          <div className="reg-bmi-preview">
+            <span>Anlık VKİ: <strong>{previewBmi.bmi}</strong> ({previewBmi.category})</span>
+            <span>Sağlıklı aralık: {previewBmi.healthyMinKg}–{previewBmi.healthyMaxKg} kg</span>
+          </div>
           {requireCredentials && (
             <>
               <label>
@@ -1042,15 +1365,15 @@ function RegistrationDialog({
             <input checked={consent} onChange={(event) => setConsent(event.target.checked)} required type="checkbox" />
             <span>
               Bu uygulama bir hackathon kapsamında geliştirilmektedir ve girdiğim tüm veriler kaydedilecektir.
-              Yaş ve cinsiyet bilgilerim yalnızca spor ve beslenme önerilerini uygun hâle getirmek için kullanılacaktır.
+              Yaş, boy, kilo ve günlük beslenme bilgilerim yalnızca spor, kalori ve beslenme önerilerini uygun hâle getirmek için kullanılacaktır.
               {isSparkDemo && !isClientN8nConfigured
-                ? ' Ücretsiz demo sürümünde bilgilerim n8n hizmetine gönderilmez.'
-                : ' Günü kaydettiğimde yaşım, günlük takip değerlerim ve son üç günün kısa özeti günlük skoru hesaplamak ve yarının planını hazırlamak için HabitHive tarafından yapılandırılan n8n hizmetine gönderilebilir.'}
+                ? ' Yapay zeka özetleri yapılandırılmış Gemini/n8n servisleriyle oluşturulabilir.'
+                : ' Günü kaydettiğimde yaşım, günlük takip değerlerim ve öğün özetlerim günlük skoru hesaplamak ve yarının planını hazırlamak için Gemini / n8n servisine gönderilebilir.'}
             </span>
           </label>
           {(formError || error) && <p className="form-error" role="alert">{formError || error}</p>}
           <button className="primary-button form-submit" disabled={busy || !consent} type="submit">
-            {busy ? 'Hesabın hazırlanıyor…' : 'Onayla ve günü kaydet'}
+            {busy ? 'Hesabın ve VKİ özetin hazırlanıyor…' : 'Onayla, VKİ Özetimi Gör & Kaydet'}
           </button>
           <p className="privacy-note">İlerlemen güvenli bağlantıyla hesabına aktarılır.</p>
         </form>
@@ -1095,19 +1418,35 @@ function App() {
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState('');
   const [profile, setProfile] = useState<ProfileData | null>(null);
+  const [bodyProfile, setBodyProfile] = useState<BodyProfile | null>(null);
   const [todayData, setTodayData] = useState<DailyData>(EMPTY_DAY);
+  const [nutritionLog, setNutritionLog] = useState<DailyNutritionLog>(EMPTY_NUTRITION_LOG);
   const [savedDayKeys, setSavedDayKeys] = useState<string[]>([]);
+  const [dayHistory, setDayHistory] = useState<SavedDayHistoryItem[]>([]);
   const [todayPlan, setTodayPlan] = useState<StoredPlan | null>(null);
   const [badges, setBadges] = useState<BadgeProgress[]>([]);
   const [newBadges, setNewBadges] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [foodLogger, setFoodLogger] = useState<{
+    open: boolean;
+    meal: MealType;
+    tab: 'ai' | 'ready' | 'quick' | 'barcode';
+  }>({ open: false, meal: 'sabah', tab: 'ai' });
+  const [quickSheetOpen, setQuickSheetOpen] = useState(false);
+  const [onboardingModal, setOnboardingModal] = useState<{
+    name: string;
+    bodyProfile: BodyProfile;
+    overview: OnboardingOverview;
+  } | null>(null);
+  const [summaryModal, setSummaryModal] = useState<RichDailySummary | null>(null);
   const [saving, setSaving] = useState(false);
   const [registerError, setRegisterError] = useState('');
   const [avatarPhoto, setAvatarPhoto] = useState<Blob | null>(null);
   const [avatarError, setAvatarError] = useState('');
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [notice, setNotice] = useState('');
+  const [, setGeminiRefreshTick] = useState(0);
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = window.localStorage.getItem('habithive-theme');
     return saved === 'dark' ? 'dark' : 'light';
@@ -1190,6 +1529,7 @@ function App() {
   useEffect(() => {
     if (!user || !authReady || !db) {
       setProfile(null);
+      setBodyProfile(null);
       return;
     }
     setProfile(null);
@@ -1198,6 +1538,19 @@ function App() {
       profileRef,
       (snapshot) => setProfile(toProfileData(snapshot.data())),
       (error) => setNotice(getErrorMessage(error)),
+    );
+  }, [authReady, user]);
+
+  useEffect(() => {
+    if (!user || !authReady || !db || previewMode) {
+      setBodyProfile(null);
+      return;
+    }
+    const bodyRef = doc(db, 'users', user.uid, 'bodyProfile', 'main');
+    return onSnapshot(
+      bodyRef,
+      (snapshot) => setBodyProfile(toBodyProfile(snapshot.data())),
+      () => undefined,
     );
   }, [authReady, user]);
 
@@ -1247,21 +1600,69 @@ function App() {
   useEffect(() => {
     if (!user || !authReady || !db) {
       setSavedDayKeys([]);
+      setDayHistory([]);
       return;
     }
     setSavedDayKeys([]);
+    setDayHistory([]);
     return onSnapshot(
       collection(db, 'users', user.uid, 'days'),
       (snapshot) => {
-        setSavedDayKeys(
-          snapshot.docs
-            .filter((day) => day.data().kaydedildi === true)
-            .map((day) => day.id),
+        const saved = snapshot.docs.filter((day) => day.data().kaydedildi === true);
+        setSavedDayKeys(saved.map((day) => day.id));
+        setDayHistory(
+          saved.map((day) => {
+            const d = day.data();
+            return {
+              dayKey: day.id,
+              skor: typeof d.skor === 'number' ? d.skor : 0,
+              adim: typeof d.adim === 'number' ? d.adim : 0,
+              su: typeof d.su === 'number' ? d.su : 0,
+            };
+          }),
         );
       },
       (error) => setNotice(getErrorMessage(error)),
     );
   }, [authReady, user]);
+
+  useEffect(() => {
+    if (!user || !authReady) {
+      setNutritionLog(EMPTY_NUTRITION_LOG);
+      return;
+    }
+    const localCacheKey = `habithive-nutrition-${user.uid}-${todayKey}`;
+    try {
+      const cachedRaw = window.localStorage.getItem(localCacheKey);
+      if (cachedRaw) {
+        setNutritionLog(toNutritionLog(JSON.parse(cachedRaw) as DocumentData));
+      } else {
+        setNutritionLog(EMPTY_NUTRITION_LOG);
+      }
+    } catch {
+      setNutritionLog(EMPTY_NUTRITION_LOG);
+    }
+
+    if (!db || user.isAnonymous || previewMode) {
+      return;
+    }
+    const nutRef = doc(db, 'users', user.uid, 'nutritionDays', todayKey);
+    return onSnapshot(
+      nutRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const parsed = toNutritionLog(snapshot.data());
+          setNutritionLog(parsed);
+          try {
+            window.localStorage.setItem(localCacheKey, JSON.stringify(parsed));
+          } catch {
+            // Ignore local cache errors.
+          }
+        }
+      },
+      () => undefined,
+    );
+  }, [authReady, todayKey, user]);
 
   useEffect(() => {
     if (!user || !authReady || !db || !screenTimeConsent) {
@@ -1490,21 +1891,112 @@ function App() {
     }
   }
 
+  function persistNutritionLog(nextLog: DailyNutritionLog, uidOverride?: string) {
+    setNutritionLog(nextLog);
+    const activeMealSlots = Math.min(
+      MAX_DAILY_VALUES.ogun,
+      new Set(nextLog.yemekler.map((item) => item.ogun)).size,
+    );
+    setTodayData((curr) =>
+      curr.ogun >= activeMealSlots ? curr : { ...curr, ogun: activeMealSlots },
+    );
+
+    const targetUid = uidOverride ?? user?.uid;
+    if (!targetUid) {
+      return;
+    }
+    try {
+      window.localStorage.setItem(
+        `habithive-nutrition-${targetUid}-${todayKey}`,
+        JSON.stringify(nextLog),
+      );
+    } catch {
+      // Ignore storage quota errors.
+    }
+    const currentAuthUser = auth?.currentUser;
+    if (db && currentAuthUser && !currentAuthUser.isAnonymous && !previewMode) {
+      void setDoc(doc(db, 'users', targetUid, 'nutritionDays', todayKey), {
+        ...nextLog,
+        guncellemeZamani: serverTimestamp(),
+      }).catch(() => undefined);
+    }
+  }
+
+  function handleAddFoodEntry(entry: FoodEntry) {
+    const nextLog: DailyNutritionLog = {
+      ...nutritionLog,
+      yemekler: [...nutritionLog.yemekler, entry],
+    };
+    persistNutritionLog(nextLog);
+    setNotice(`${entry.ad} (${entry.kalori} kcal) eklendi.`);
+  }
+
+  function handleRemoveFoodEntry(id: string) {
+    persistNutritionLog({
+      ...nutritionLog,
+      yemekler: nutritionLog.yemekler.filter((item) => item.id !== id),
+    });
+  }
+
+  function handleAddExerciseEntry(entry: ExerciseEntry) {
+    persistNutritionLog({
+      ...nutritionLog,
+      egzersizler: [...nutritionLog.egzersizler, entry],
+    });
+    setNotice(`${entry.ad} (−${entry.yakilanKcal} kcal) eklendi.`);
+  }
+
+  function handleRemoveExerciseEntry(id: string) {
+    persistNutritionLog({
+      ...nutritionLog,
+      egzersizler: nutritionLog.egzersizler.filter((item) => item.id !== id),
+    });
+  }
+
+  async function saveBodyProfileToCloud(nextBody: BodyProfile, uidOverride?: string) {
+    setBodyProfile(nextBody);
+    const targetUid = uidOverride ?? user?.uid;
+    const currentAuthUser = auth?.currentUser;
+    if (db && targetUid && currentAuthUser && !currentAuthUser.isAnonymous && !previewMode) {
+      await setDoc(doc(db, 'users', targetUid, 'bodyProfile', 'main'), {
+        ...nextBody,
+        guncellemeZamani: serverTimestamp(),
+      });
+    }
+    setNotice('Vücut ve kalori hedeflerin güncellendi.');
+  }
+
   async function saveCurrentDay(
     uidOverride?: string,
     ageOverride?: number,
-  ): Promise<{ cloudResult: SaveDayResult | null; sparkPlan: StoredPlan | null }> {
+    nameOverride?: string,
+    bodyProfileOverride?: BodyProfile,
+  ): Promise<{
+    cloudResult: SaveDayResult | null;
+    sparkPlan: StoredPlan | null;
+    richSummary: RichDailySummary | null;
+  }> {
+    const activeBody = bodyProfileOverride ?? bodyProfile ?? DEFAULT_BODY_PROFILE;
+    const activeMealSlots = new Set(nutritionLog.yemekler.map((item) => item.ogun)).size;
     const normalizedDay: DailyData = {
       adim: Math.min(MAX_DAILY_VALUES.adim, Math.max(0, Math.trunc(todayData.adim))),
       su: Math.min(MAX_DAILY_VALUES.su, Math.max(0, Math.trunc(todayData.su))),
-      ogun: Math.min(MAX_DAILY_VALUES.ogun, Math.max(0, Math.trunc(todayData.ogun))),
+      ogun: Math.min(
+        MAX_DAILY_VALUES.ogun,
+        Math.max(0, Math.trunc(Math.max(todayData.ogun, activeMealSlots))),
+      ),
     };
     if (sparkDemoMode) {
       const targetUid = uidOverride ?? user?.uid;
       if (!db || !targetUid) {
         throw new Error('Oturum veya Firestore bağlantısı hazır değil.');
       }
-      const dailyScore = calculateDailyScore(normalizedDay);
+      const dailyScore = calculateCombinedDailyScore({
+        habits: normalizedDay,
+        log: nutritionLog,
+        calorieGoal: activeBody.gunlukKaloriHedefi,
+        proteinGoal: activeBody.makroHedefleri.protein,
+      });
       await setDoc(doc(db, 'users', targetUid, 'days', todayKey), {
         ...normalizedDay,
         skor: dailyScore,
@@ -1512,21 +2004,37 @@ function App() {
         kayitZamani: serverTimestamp(),
         zamanDilimi: timeZone,
       });
+      await setDoc(doc(db, 'users', targetUid, 'nutritionDays', todayKey), {
+        ...nutritionLog,
+        guncellemeZamani: serverTimestamp(),
+      });
       setSavedDayKeys((current) =>
         current.includes(todayKey) ? current : [...current, todayKey],
       );
-      const sparkPlan = await fetchOrCreateSparkPlan({
+
+      const richSummary = await generateRichDailySummary({
         uid: targetUid,
         dayKey: todayKey,
-        age: ageOverride ?? profile?.yas ?? 25,
-        today: normalizedDay,
-        goals: GOALS,
+        nextDayKey: getNextDayKey(todayKey),
+        name: nameOverride ?? profile?.ad ?? 'Arı dostu',
+        age: ageOverride ?? profile?.yas ?? 26,
+        habits: normalizedDay,
+        nutrition: nutritionLog,
+        bodyProfile: activeBody,
         score: dailyScore,
       });
-      return { cloudResult: null, sparkPlan };
+
+      const sparkPlan: StoredPlan = {
+        gunKey: todayKey,
+        yarinGun: getNextDayKey(todayKey),
+        plan: richSummary.plan,
+        kaynak: richSummary.kaynak,
+        durum: 'hazir',
+      };
+      return { cloudResult: null, sparkPlan, richSummary };
     }
     const cloudResult = await saveDay({ ...normalizedDay, zamanDilimi: timeZone });
-    return { cloudResult, sparkPlan: null };
+    return { cloudResult, sparkPlan: null, richSummary: null };
   }
 
   async function handleSaveDay() {
@@ -1546,7 +2054,7 @@ function App() {
 
     setSaving(true);
     try {
-      const { cloudResult, sparkPlan } = await saveCurrentDay();
+      const { cloudResult, sparkPlan, richSummary } = await saveCurrentDay();
       if (cloudResult) {
         setTodayPlan({
           gunKey: cloudResult.gunKey,
@@ -1568,11 +2076,10 @@ function App() {
         );
         setTodayPlan(sparkPlan);
         setNewBadges([]);
-        setNotice(
-          sparkPlan?.kaynak === 'n8n'
-            ? `Günün kaydedildi ve n8n planın hazır! Serin ${streak} gün oldu. 🌼`
-            : `Günün hesabına kaydedildi! Serin ${streak} gün oldu. 🌼`,
-        );
+        if (richSummary) {
+          setSummaryModal(richSummary);
+        }
+        setNotice(`Günün ve beslenme özetin kaydedildi! Serin ${streak} gün oldu. 🌼`);
       }
     } catch (error) {
       setNotice(getErrorMessage(error));
@@ -1582,7 +2089,16 @@ function App() {
   }
 
   async function handleRegistration(
-    data: CompleteProfileInput & { email: string; password: string },
+    data: CompleteProfileInput & {
+      email: string;
+      password: string;
+      heightCm: number;
+      weightKg: number;
+      targetWeightKg: number;
+      goalType: GoalType;
+      weeklyPaceKg: WeeklyPaceKg;
+      activityLevel: ActivityLevel;
+    },
   ) {
     setSaving(true);
     setRegisterError('');
@@ -1629,7 +2145,32 @@ function App() {
           onaylandi: data.onaylandi,
         });
       }
-      const { cloudResult, sparkPlan } = await saveCurrentDay(currentUser.uid, data.yas);
+
+      const initialBody = buildBodyProfile({
+        age: data.yas,
+        gender: data.cinsiyet,
+        heightCm: data.heightCm,
+        weightKg: data.weightKg,
+        targetWeightKg: data.targetWeightKg,
+        goalType: data.goalType,
+        weeklyPaceKg: data.weeklyPaceKg,
+        activityLevel: data.activityLevel,
+      });
+      const overview = await generateOnboardingOverviewWithGemini({
+        name: data.ad,
+        age: data.yas,
+        gender: data.cinsiyet,
+        bodyProfile: initialBody,
+      });
+      const fullBody: BodyProfile = { ...initialBody, kisiyeBakisOzeti: overview };
+      await saveBodyProfileToCloud(fullBody, currentUser.uid);
+
+      const { cloudResult, sparkPlan } = await saveCurrentDay(
+        currentUser.uid,
+        data.yas,
+        data.ad,
+        fullBody,
+      );
       setProfile({
         ad: data.ad,
         yas: data.yas,
@@ -1658,15 +2199,12 @@ function App() {
         setNewBadges([]);
       }
       setRegisterOpen(false);
-      setNotice(
-        cloudResult
-          ? cloudResult.yeniRozetler.length > 0
-            ? `Hoş geldin, ${data.ad}! Yeni rozet: ${cloudResult.yeniRozetler.join(', ')} 🎉`
-            : `Hoş geldin, ${data.ad}! Bugünün kaydedildi. 🐝`
-          : sparkPlan?.kaynak === 'n8n'
-            ? `Hoş geldin, ${data.ad}! Profilin, bugünün ve n8n planın kaydedildi. 🐝`
-            : `Hoş geldin, ${data.ad}! Profilin ve bugünün kaydedildi. 🐝`,
-      );
+      setOnboardingModal({
+        name: data.ad,
+        bodyProfile: fullBody,
+        overview,
+      });
+      setNotice(`Hoş geldin, ${data.ad}! VKİ özetin ve günlük hedefin hazır. 🐝`);
     } catch (error) {
       setRegisterError(getErrorMessage(error));
     } finally {
@@ -1716,6 +2254,22 @@ function App() {
     month: 'long',
   }).format(new Date());
 
+  const activeBodyProfile = bodyProfile ?? DEFAULT_BODY_PROFILE;
+  const combinedDailyScore = calculateCombinedDailyScore({
+    habits: todayData,
+    log: nutritionLog,
+    calorieGoal: activeBodyProfile.gunlukKaloriHedefi,
+    proteinGoal: activeBodyProfile.makroHedefleri.protein,
+  });
+  const sparkBadges = buildSparkBadges({
+    todayKey,
+    streak: currentStreak,
+    habits: todayData,
+    nutrition: nutritionLog,
+    bodyProfile: activeBodyProfile,
+    savedCount: savedDayKeys.length,
+  });
+
   if (!authReady && !authError) {
     return (
       <main className="loading-screen">
@@ -1759,9 +2313,9 @@ function App() {
         )}
         {sparkDemoMode && !previewMode && (
           <div className="connection-banner connection-banner--preview" role="status">
-            {isClientN8nConfigured
-              ? 'Ücretsiz Firebase Spark + n8n Cloud · profil, günlük kayıtlar ve yarın planı aktif.'
-              : 'Ücretsiz demo · profil ve günlük kayıtlar hesabına kaydedilir. Sunucu ve fotoğraf özellikleri şimdilik kapalı.'}
+            {getActiveGeminiKeyCount() > 0
+              ? `Gemini AI (${getActiveGeminiKeyCount()} anahtar) + Firebase Spark + n8n aktif.`
+              : 'Ücretsiz Firebase Spark · Profil sekmesinden Gemini API anahtarlarını ekleyerek AI analizini açabilirsin.'}
           </div>
         )}
         {authError && (
@@ -1777,7 +2331,11 @@ function App() {
               <div className="welcome-copy">
                 <p className="eyebrow">{dateLabel}</p>
                 <h1>{profile?.ad ? `Merhaba, ${profile.ad}!` : 'Selam, arı dostum!'}</h1>
-                <p>Bugün kendin için attığın her küçük adım değerli.</p>
+                <p>
+                  {bodyProfile
+                    ? `VKİ ${bodyProfile.vki} (${bodyProfile.vkiKategori}) · Hedef ${bodyProfile.gunlukKaloriHedefi.toLocaleString('tr-TR')} kcal`
+                    : 'Kalori, makro ve günlük alışkanlıklarını tek ekranda takip et.'}
+                </p>
               </div>
               <div className="welcome-art" aria-hidden="true">
                 <span className="sun-orbit" />
@@ -1786,58 +2344,73 @@ function App() {
               </div>
             </section>
 
+            <NutritionDiary
+              bodyProfile={activeBodyProfile}
+              habits={todayData}
+              nutrition={nutritionLog}
+              stepIncrement={counterSettings.adim}
+              onOpenFoodLogger={(meal, initialTab = 'ai') =>
+                setFoodLogger({ open: true, meal, tab: initialTab })
+              }
+              onRemoveFood={handleRemoveFoodEntry}
+              onAddExercise={handleAddExerciseEntry}
+              onRemoveExercise={handleRemoveExerciseEntry}
+              onChangeSteps={(dir) => changeValue('adim', dir)}
+              onSetWater={(glasses) =>
+                setTodayData((curr) => ({
+                  ...curr,
+                  su: Math.min(MAX_DAILY_VALUES.su, Math.max(0, glasses)),
+                }))
+              }
+              onChangeVeggie={(delta) =>
+                persistNutritionLog({
+                  ...nutritionLog,
+                  sebzePorsiyon: Math.min(20, Math.max(0, nutritionLog.sebzePorsiyon + delta)),
+                })
+              }
+              onChangeFruit={(delta) =>
+                persistNutritionLog({
+                  ...nutritionLog,
+                  meyvePorsiyon: Math.min(20, Math.max(0, nutritionLog.meyvePorsiyon + delta)),
+                })
+              }
+              onUpdateWeight={(kg) => {
+                persistNutritionLog({ ...nutritionLog, kiloKg: kg });
+                if (bodyProfile) {
+                  void saveBodyProfileToCloud(
+                    buildBodyProfile({
+                      age: profile?.yas || 26,
+                      gender: profile?.cinsiyet ?? 'belirtmek istemiyorum',
+                      heightCm: bodyProfile.boyCm,
+                      weightKg: kg,
+                      targetWeightKg: bodyProfile.hedefKiloKg,
+                      goalType: bodyProfile.hedefTipi,
+                      weeklyPaceKg: bodyProfile.haftalikHizKg,
+                      activityLevel: bodyProfile.aktiviteDuzeyi,
+                      macroRatios: bodyProfile.makroOranlari,
+                      overview: bodyProfile.kisiyeBakisOzeti,
+                    }),
+                  );
+                }
+              }}
+            />
+
             <section className="daily-section" aria-labelledby="daily-title">
               <div className="section-heading">
                 <div>
-                  <p className="eyebrow">KÜÇÜK ADIMLAR, GÜZEL ALIŞKANLIKLAR</p>
-                  <h2 id="daily-title">Bugün nasıl gidiyor?</h2>
+                  <p className="eyebrow">HABITHIVE SKORU</p>
+                  <h2 id="daily-title">Günlük Denge & Kayıt</h2>
                 </div>
                 <span className="date-chip">📍 {timeZone}</span>
-              </div>
-
-              <div className="progress-list">
-                <ProgressCard
-                  iconImage="/images/steps-shoe.jpeg"
-                  label="Adım"
-                  value={todayData.adim}
-                  target={GOALS.adim}
-                  unit="adım"
-                  maxValue={MAX_DAILY_VALUES.adim}
-                  increment={counterSettings.adim}
-                  onDecrease={() => changeValue('adim', -1)}
-                  onIncrease={() => changeValue('adim', 1)}
-                />
-                <ProgressCard
-                  iconImage="/images/water-drop.jpeg"
-                  label="Su"
-                  value={todayData.su}
-                  target={GOALS.su}
-                  unit="bardak"
-                  maxValue={MAX_DAILY_VALUES.su}
-                  increment={counterSettings.su}
-                  onDecrease={() => changeValue('su', -1)}
-                  onIncrease={() => changeValue('su', 1)}
-                />
-                <ProgressCard
-                  iconImage="/images/meal-flower.jpeg"
-                  label="Öğün"
-                  value={todayData.ogun}
-                  target={GOALS.ogun}
-                  unit="öğün"
-                  maxValue={MAX_DAILY_VALUES.ogun}
-                  increment={counterSettings.ogun}
-                  onDecrease={() => changeValue('ogun', -1)}
-                  onIncrease={() => changeValue('ogun', 1)}
-                />
               </div>
 
               <section className="daily-score-card" aria-label="Günlük skor">
                 <div className="daily-score-card__heading">
                   <div>
                     <p className="eyebrow">BUGÜNÜN İLERLEMESİ</p>
-                    <h3>Günlük skor</h3>
+                    <h3>Birleşik Yaşam Skoru</h3>
                   </div>
-                  <strong>{calculateDailyScore(todayData)}<span>/100</span></strong>
+                  <strong>{combinedDailyScore}<span>/100</span></strong>
                 </div>
                 <div
                   className="daily-score-meter"
@@ -1845,11 +2418,11 @@ function App() {
                   aria-label="Günlük hedeflerin tamamlanma skoru"
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-valuenow={calculateDailyScore(todayData)}
+                  aria-valuenow={combinedDailyScore}
                 >
-                  <span style={{ width: `${calculateDailyScore(todayData)}%` }} />
+                  <span style={{ width: `${combinedDailyScore}%` }} />
                 </div>
-                <p>Adım, su ve öğün hedeflerinin eşit ağırlıklı ortalaması.</p>
+                <p>Kalori dengesi, protein, sebze/meyve, adım ve su hedeflerinin ortak skoru.</p>
               </section>
 
               <ScreenTimeCard
@@ -1864,9 +2437,9 @@ function App() {
               />
 
               <div className="save-row">
-                <p><span aria-hidden="true">🌱</span> Kendi ritminde ilerle. Her gün yeni bir başlangıç.</p>
+                <p><span aria-hidden="true">🌱</span> Günü kaydettiğinde AI özetin ve yarının planı efektli pop-up ile açılır.</p>
                 <button className="primary-button save-button" disabled={saving || !authReady} onClick={() => void handleSaveDay()} type="button">
-                  {saving ? 'Kaydediliyor…' : 'Günü kaydet'}
+                  {saving ? 'Analiz ediliyor…' : 'Günü kaydet'}
                   <span aria-hidden="true">→</span>
                 </button>
               </div>
@@ -1891,6 +2464,7 @@ function App() {
           <ProfilePage
             user={user}
             profile={profile}
+            bodyProfile={bodyProfile}
             theme={theme}
             avatarUrl={avatarUrl}
             avatarError={avatarError}
@@ -1908,6 +2482,8 @@ function App() {
             onCounterSettingChange={updateCounterSetting}
             onEnableScreenTime={() => void enableScreenTimeTracking()}
             onDisableScreenTime={() => void disableScreenTimeTracking()}
+            onSaveBodyProfile={(next) => saveBodyProfileToCloud(next)}
+            onGeminiKeysUpdated={() => setGeminiRefreshTick((t) => t + 1)}
             onRegister={() => {
               setRegisterError('');
               setRegisterOpen(true);
@@ -1916,17 +2492,25 @@ function App() {
             onLogout={() => void handleLogout()}
           />
         ) : activeTab === 'whatif' ? (
-          previewMode || sparkDemoMode ? (
-            <section className="what-if-page">
-              <div className="week-two-hero">
-                <span className="week-two-hero__icon" aria-hidden="true">🐝</span>
-                <div>
-                  <p className="eyebrow">HONEYTWIN</p>
-                  <h1>Alışkanlık ikizin</h1>
-                  <p>HoneyTwin için Firebase Cloud Functions etkin olmalı.</p>
-                </div>
-              </div>
-            </section>
+          sparkDemoMode ? (
+            <ProgressTwin
+              bodyProfile={activeBodyProfile}
+              nutrition={nutritionLog}
+              steps={todayData.adim}
+              history={dayHistory}
+              onUpdateMacroRatios={(ratios) => {
+                void saveBodyProfileToCloud({
+                  ...activeBodyProfile,
+                  makroOranlari: ratios,
+                  makroHedefleri: calculateMacroTargets(
+                    activeBodyProfile.gunlukKaloriHedefi,
+                    ratios,
+                  ),
+                });
+              }}
+            />
+          ) : previewMode ? (
+            <SoonPage activeTab="whatif" onBack={() => setActiveTab('today')} />
           ) : !user || user.isAnonymous ? (
             <section className="what-if-page">
               <div className="what-if-card">
@@ -1945,38 +2529,73 @@ function App() {
               <HoneyTwin todayKey={todayKey} user={user} />
             </Suspense>
           )
-        ) : sparkDemoMode ? (
-          <SoonPage activeTab={activeTab} onBack={() => setActiveTab('today')} sparkDemoMode />
         ) : activeTab === 'badges' ? (
           <Suspense fallback={<div className="feature-note">Rozetlerin açılıyor…</div>}>
             <WeekTwo
               view="badges"
-              badges={badges}
+              badges={sparkDemoMode ? sparkBadges : badges}
               currentDayKey={todayKey}
               newlyEarned={newBadges}
             />
           </Suspense>
         ) : activeTab === 'hive' || activeTab === 'buzz' ? (
-          <Suspense fallback={<div className="feature-note">Kovan hazırlanıyor…</div>}>
-            <WeekTwo
-              view="hive"
+          sparkDemoMode ? (
+            <SparkCommunity
               mode={activeTab}
               user={user}
               profile={profile}
+              bodyProfile={bodyProfile}
+              habits={todayData}
+              nutrition={nutritionLog}
+              streakDays={currentStreak}
               db={db}
-              storage={storage}
-              previewMode={previewMode}
               onNotice={setNotice}
-              onOpenHive={() => setActiveTab('hive')}
+              onSwitchMode={(nextMode) => setActiveTab(nextMode)}
             />
-          </Suspense>
+          ) : (
+            <Suspense fallback={<div className="feature-note">Kovan hazırlanıyor…</div>}>
+              <WeekTwo
+                view="hive"
+                mode={activeTab}
+                user={user}
+                profile={profile}
+                db={db}
+                storage={storage}
+                previewMode={previewMode}
+                onNotice={setNotice}
+                onOpenHive={() => setActiveTab('hive')}
+              />
+            </Suspense>
+          )
         ) : (
           <SoonPage activeTab="practice" onBack={() => setActiveTab('today')} />
         )}
       </main>
 
-      <nav className="bottom-nav" aria-label="Ana menü">
-        {tabs.map((tab) => (
+      <nav className="bottom-nav bottom-nav--lifesum" aria-label="Ana menü">
+        {tabs.slice(0, 3).map((tab) => (
+          <button
+            aria-current={activeTab === tab.key ? 'page' : undefined}
+            className={`nav-item${activeTab === tab.key ? ' is-active' : ''}`}
+            key={tab.key}
+            onClick={() => setActiveTab(tab.key)}
+            type="button"
+          >
+            <span className="nav-icon" aria-hidden="true">{tab.icon}</span>
+            <span>{tab.label}</span>
+          </button>
+        ))}
+
+        <button
+          className="nav-fab"
+          type="button"
+          aria-label="Hızlı yemek veya takip ekle"
+          onClick={() => setQuickSheetOpen(true)}
+        >
+          +
+        </button>
+
+        {tabs.slice(3).map((tab) => (
           <button
             aria-current={activeTab === tab.key ? 'page' : undefined}
             className={`nav-item${activeTab === tab.key ? ' is-active' : ''}`}
@@ -2003,6 +2622,44 @@ function App() {
             }
           }}
           onSubmit={handleRegistration}
+        />
+      )}
+      {foodLogger.open && (
+        <FoodLoggerModal
+          initialMeal={foodLogger.meal}
+          initialTab={foodLogger.tab}
+          onClose={() => setFoodLogger((curr) => ({ ...curr, open: false }))}
+          onAddFood={handleAddFoodEntry}
+          onOpenGeminiSettings={() => setActiveTab('profile')}
+        />
+      )}
+      {quickSheetOpen && (
+        <QuickActionSheet
+          onClose={() => setQuickSheetOpen(false)}
+          onSelectMeal={(meal) => setFoodLogger({ open: true, meal, tab: 'ai' })}
+          onOpenBarcode={() => setFoodLogger({ open: true, meal: 'atistirmalik', tab: 'barcode' })}
+          onQuickWater={() => {
+            setTodayData((curr) => ({
+              ...curr,
+              su: Math.min(MAX_DAILY_VALUES.su, curr.su + 1),
+            }));
+            setNotice('+1 bardak su eklendi 💧');
+          }}
+        />
+      )}
+      {onboardingModal && (
+        <OnboardingOverviewModal
+          name={onboardingModal.name}
+          bodyProfile={onboardingModal.bodyProfile}
+          overview={onboardingModal.overview}
+          onClose={() => setOnboardingModal(null)}
+        />
+      )}
+      {summaryModal && (
+        <DailySummaryModal
+          summary={summaryModal}
+          streakDays={currentStreak}
+          onClose={() => setSummaryModal(null)}
         />
       )}
     </div>
