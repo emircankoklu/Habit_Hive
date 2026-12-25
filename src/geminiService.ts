@@ -13,10 +13,59 @@ import { createLocalFallbackPlan, fetchOrCreateSparkPlan } from './n8nPlan';
 const STORAGE_KEY_1 = 'habithive-gemini-key-1';
 const STORAGE_KEY_2 = 'habithive-gemini-key-2';
 
-const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-2.5-flash-lite'] as const;
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-2.5-flash'] as const;
 
 const keyCooldownUntil = new Map<string, number>();
 let roundRobinCounter = 0;
+
+export function resetGeminiKeyStateForTests(): void {
+  keyCooldownUntil.clear();
+  roundRobinCounter = 0;
+}
+
+function getCooldownMsForStatus(status: number): number {
+  if (status === 401 || status === 403) {
+    return 10 * 60_000; // Invalid/unauthorized key -> 10 min cooldown
+  }
+  if (status === 429) {
+    return 90_000; // Quota / RPM limit -> 90 s cooldown
+  }
+  if (status === 503 || status === 504 || status === 500 || status === 408) {
+    return 45_000; // High traffic / transient overload -> 45 s cooldown
+  }
+  return 0;
+}
+
+function shouldSwitchKeyImmediately(status: number): boolean {
+  return (
+    status === 401 ||
+    status === 403 ||
+    status === 408 ||
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504
+  );
+}
+
+export function selectOrderedKeysForRequest(keys: string[], now = Date.now()): string[] {
+  const unique = Array.from(new Set(keys.filter((k) => k.length > 10)));
+  if (unique.length <= 1) {
+    return unique;
+  }
+
+  const startIdx = roundRobinCounter % unique.length;
+  roundRobinCounter = (roundRobinCounter + 1) % unique.length;
+  const rotated = [...unique.slice(startIdx), ...unique.slice(0, startIdx)];
+
+  const healthy = rotated.filter((k) => (keyCooldownUntil.get(k) ?? 0) <= now);
+  const cooling = rotated
+    .filter((k) => (keyCooldownUntil.get(k) ?? 0) > now)
+    .sort((a, b) => (keyCooldownUntil.get(a) ?? 0) - (keyCooldownUntil.get(b) ?? 0));
+
+  return [...healthy, ...cooling];
+}
 
 export interface AnalyzedFoodResult {
   ad: string;
@@ -75,10 +124,10 @@ export function getActiveGeminiKeyCount(): number {
 
 function getOrderedKeys(): string[] {
   const { key1, key2 } = getStoredGeminiKeys();
-  return Array.from(new Set([key1, key2].filter((k) => k.length > 10)));
+  return selectOrderedKeysForRequest([key1, key2]);
 }
 
-async function callGeminiStructured<T>(params: {
+export async function callGeminiStructured<T>(params: {
   systemInstruction: string;
   parts: Array<
     | { text: string }
@@ -86,18 +135,23 @@ async function callGeminiStructured<T>(params: {
   >;
   schema: Record<string, unknown>;
   timeoutMs?: number;
+  keysOverride?: string[];
+  fetchImpl?: typeof fetch;
 }): Promise<T> {
-  const keys = getOrderedKeys();
+  const keys = params.keysOverride
+    ? selectOrderedKeysForRequest(params.keysOverride)
+    : getOrderedKeys();
   if (keys.length === 0) {
     throw new Error('Gemini API anahtarı yapılandırılmamış.');
   }
 
+  const fetchFn = params.fetchImpl ?? fetch;
   let lastError: Error = new Error('Gemini isteği başarısız oldu.');
 
   for (const apiKey of keys) {
     for (const model of GEMINI_MODELS) {
       try {
-        const response = await fetch(
+        const response = await fetchFn(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
           {
             method: 'POST',
@@ -127,12 +181,18 @@ async function callGeminiStructured<T>(params: {
         if (!response.ok) {
           const errText = await response.text().catch(() => '');
           lastError = new Error(`Gemini HTTP ${response.status}: ${errText.slice(0, 120)}`);
-          // Quota / rate limit or key error -> break to next key immediately on 401/403/429
-          if (response.status === 401 || response.status === 403 || response.status === 429) {
+          const cooldown = getCooldownMsForStatus(response.status);
+          if (cooldown > 0) {
+            keyCooldownUntil.set(apiKey, Date.now() + cooldown);
+          }
+          if (shouldSwitchKeyImmediately(response.status)) {
             break;
           }
           continue;
         }
+
+        // Key succeeded -> clear any prior cooldown
+        keyCooldownUntil.delete(apiKey);
 
         const payload = (await response.json()) as {
           candidates?: Array<{
@@ -148,6 +208,9 @@ async function callGeminiStructured<T>(params: {
         return JSON.parse(rawText) as T;
       } catch (error) {
         lastError = error instanceof Error ? error : new Error('Gemini bağlantı hatası.');
+        keyCooldownUntil.set(apiKey, Date.now() + 20_000);
+        // On timeout or network failure, fail over to the next key immediately.
+        break;
       }
     }
   }
