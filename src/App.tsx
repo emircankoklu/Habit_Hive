@@ -90,6 +90,9 @@ import {
   getStoredGeminiKeys,
   saveGeminiKeys,
 } from './geminiService';
+import { LiveWorkoutCenter } from './LiveWorkout';
+import type { WorkoutSession } from './exerciseState';
+import { logWorkoutSession } from './workoutSession';
 
 const WeekTwo = lazy(() => import('./WeekTwo'));
 const HoneyTwin = lazy(() => import('./HoneyTwin'));
@@ -129,6 +132,7 @@ const tabs: { key: TabKey; label: string; icon: string }[] = [
   { key: 'hive', label: 'Kovan', icon: '🐝' },
   { key: 'buzz', label: 'Vızıltı', icon: '💬' },
   { key: 'badges', label: 'Rozetler', icon: '🏅' },
+  { key: 'practice', label: 'Pratik', icon: '🏋️' },
   { key: 'profile', label: 'Profil', icon: '👤' },
 ];
 
@@ -2568,7 +2572,24 @@ function App() {
             </Suspense>
           )
         ) : (
-          <SoonPage activeTab="practice" onBack={() => setActiveTab('today')} />
+          <LiveWorkoutCenter
+            userAge={profile?.yas ?? null}
+            userId={user?.uid ?? null}
+            db={db}
+            onSessionComplete={async (session) => {
+              if (user && db) {
+                try {
+                  await logWorkoutSession(db, user.uid, session);
+                  setNotice(`${session.exerciseName} tamamlandı! ${session.completedRepetitions} tekrar. Kaydedildi.`);
+                } catch (error) {
+                  console.error('Antrenman kaydedilemedi:', error);
+                  setNotice(`${session.exerciseName} tamamlandı! ${session.completedRepetitions} tekrar.`);
+                }
+              } else {
+                setNotice(`${session.exerciseName} tamamlandı! ${session.completedRepetitions} tekrar.`);
+              }
+            }}
+          />
         )}
       </main>
 
