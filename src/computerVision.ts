@@ -56,7 +56,6 @@ class OneEuroFilter {
   private beta: number;
   private dCutoff: number;
   private lastX: number;
-  private lastM: number;
   private lastTime: number;
   private initialized: boolean;
 
@@ -65,7 +64,6 @@ class OneEuroFilter {
     this.beta = beta;
     this.dCutoff = dCutoff;
     this.lastX = 0;
-    this.lastM = 0;
     this.lastTime = 0;
     this.initialized = false;
   }
@@ -73,7 +71,6 @@ class OneEuroFilter {
   filter(x: number, timestamp: number): number {
     if (!this.initialized) {
       this.lastX = x;
-      this.lastM = 0;
       this.lastTime = timestamp;
       this.initialized = true;
       return x;
@@ -91,7 +88,6 @@ class OneEuroFilter {
     const filteredX = alpha * x + (1 - alpha) * this.lastX;
 
     this.lastX = filteredX;
-    this.lastM = ed;
     this.lastTime = timestamp;
 
     return filteredX;
@@ -112,7 +108,6 @@ class OneEuroFilter {
   reset(): void {
     this.initialized = false;
     this.lastX = 0;
-    this.lastM = 0;
     this.lastTime = 0;
   }
 }
@@ -210,7 +205,7 @@ export function calculateJointAngles(landmarks: FilteredLandmark[]): JointAngles
   };
 }
 
-export function calculateFrameMetrics(landmarks: NormalizedLandmark[], frameWidth: number, frameHeight: number): FrameMetrics {
+export function calculateFrameMetrics(landmarks: NormalizedLandmark[]): FrameMetrics {
   const requiredLandmarks = [11, 12, 23, 24, 25, 26, 27, 28];
   const visibleLandmarks = requiredLandmarks.filter(idx => {
     const lm = landmarks[idx];

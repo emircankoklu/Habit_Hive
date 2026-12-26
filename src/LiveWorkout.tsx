@@ -6,14 +6,11 @@ import {
   calculateFrameMetrics,
   validateLandmarks,
   checkFrameStability,
-  type FilteredPose,
   type NormalizedLandmark,
-  type FrameMetrics,
 } from './computerVision';
 import {
   createExerciseStateMachine,
   type ExerciseDefinition,
-  type RepetitionState,
   type WorkoutSession,
 } from './exerciseState';
 import { AudioFeedback } from './audioFeedback';
@@ -155,10 +152,10 @@ function PositioningWizard({
   onReady: () => void;
   onCancel: () => void;
 }) {
-  const [metrics, setMetrics] = useState<FrameMetrics | null>(null);
   const [isStable, setIsStable] = useState(false);
-  const [stabilityFrames, setStabilityFrames] = useState(0);
+  const [countdown, setCountdown] = useState<number | null>(null);
   const requiredStabilityFrames = Math.floor(EGZERSIZ_AYARLARI.kadraj.kararlilikSuresiMs / 50);
+  const stabilityFramesRef = useRef(0);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -189,10 +186,8 @@ function PositioningWizard({
         const landmarker = await PoseLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: EGZERSIZ_AYARLARI.performans.modelYolu,
-            modelAssetPathIsFile: true,
           },
-          runningMode: 'video',
-          minDetectionConfidence: EGZERSIZ_AYARLARI.performans.minAlgilamaGuveni,
+          runningMode: 'VIDEO',
           minTrackingConfidence: EGZERSIZ_AYARLARI.performans.minIzlemeGuveni,
         });
 
@@ -241,9 +236,7 @@ function PositioningWizard({
 
         if (results.landmarks && results.landmarks[0]) {
           const landmarks = results.landmarks[0] as NormalizedLandmark[];
-          const frameMetrics = calculateFrameMetrics(landmarks, canvas.width, canvas.height);
-
-          setMetrics(frameMetrics);
+          const frameMetrics = calculateFrameMetrics(landmarks);
 
           const thresholds = {
             minVisibility: EGZERSIZ_AYARLARI.kadraj.minGorunurlukEsigi,
@@ -257,16 +250,16 @@ function PositioningWizard({
           const stable = checkFrameStability(frameMetrics, thresholds);
 
           if (stable) {
-            setStabilityFrames(prev => prev + 1);
+            stabilityFramesRef.current++;
+            if (stabilityFramesRef.current >= requiredStabilityFrames && countdown === null) {
+              // Stabil pozisyon sağlandı - geri sayımı başlat
+              setIsStable(true);
+              setCountdown(3);
+            }
           } else {
-            setStabilityFrames(0);
-          }
-
-          const ready = stabilityFrames >= requiredStabilityFrames;
-          setIsStable(ready);
-
-          if (ready) {
-            setIsStable(true);
+            stabilityFramesRef.current = 0;
+            setIsStable(false);
+            setCountdown(null);
           }
         }
       }
@@ -275,7 +268,23 @@ function PositioningWizard({
     };
 
     detect();
-  }, [requiredStabilityFrames]);
+  }, [requiredStabilityFrames, countdown]);
+
+  // Geri sayım efekti
+  useEffect(() => {
+    if (countdown === null) return;
+
+    if (countdown === 0) {
+      onReady();
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setCountdown(countdown - 1);
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [countdown, onReady]);
 
   return (
     <section className="workout-screen workout-positioning" aria-labelledby="positioning-title">
@@ -292,15 +301,19 @@ function PositioningWizard({
           <video ref={videoRef} className="camera-preview" playsInline muted />
           <canvas ref={canvasRef} className="camera-canvas" />
           <div className={`positioning-overlay${isStable ? ' is-ready' : ''}`}>
-            {isStable ? (
+            {countdown !== null ? (
+              <div className="positioning-status positioning-status--countdown">
+                <span className="countdown-number" aria-live="polite">{countdown === 0 ? 'BAŞLA!' : countdown}</span>
+              </div>
+            ) : isStable ? (
               <div className="positioning-status positioning-status--success">
                 <span className="status-icon" aria-hidden="true">✓</span>
-                <p>Pozisyon doğru! Hazırsın.</p>
+                <p>Pozisyon doğru! Başlıyor...</p>
               </div>
             ) : (
               <div className="positioning-status positioning-status--waiting">
                 <span className="status-icon" aria-hidden="true">⟳</span>
-                <p>Kamerayı ayarla ve bekle...</p>
+                <p>Kadraja gir ve sabitle...</p>
               </div>
             )}
           </div>
@@ -320,14 +333,6 @@ function PositioningWizard({
         </div>
       </div>
       <div className="positioning-actions">
-        <button
-          className="primary-button"
-          disabled={!isStable}
-          onClick={onReady}
-          type="button"
-        >
-          Başla
-        </button>
         <button className="secondary-button" onClick={onCancel} type="button">
           İptal
         </button>
@@ -400,10 +405,8 @@ function LiveExercise({
         const landmarker = await PoseLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: EGZERSIZ_AYARLARI.performans.modelYolu,
-            modelAssetPathIsFile: true,
           },
-          runningMode: 'video',
-          minDetectionConfidence: EGZERSIZ_AYARLARI.performans.minAlgilamaGuveni,
+          runningMode: 'VIDEO',
           minTrackingConfidence: EGZERSIZ_AYARLARI.performans.minIzlemeGuveni,
         });
 
@@ -698,7 +701,7 @@ function WorkoutCompletion({
   );
 }
 
-export function LiveWorkoutCenter({ userAge, userId, db, onSessionComplete }: { userAge: number | null; userId: string | null; db: any; onSessionComplete: (session: WorkoutSession) => void }) {
+export function LiveWorkoutCenter({ userAge, onSessionComplete }: { userAge: number | null; onSessionComplete: (session: WorkoutSession) => void }) {
   const [screen, setScreen] = useState<WorkoutScreen>('category-selection');
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [selectedExercise, setSelectedExercise] = useState<ExerciseDefinition | null>(null);

@@ -4613,6 +4613,33 @@ button:disabled {
   color: #fbbf24;
 }
 
+.positioning-status--countdown {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+
+.countdown-number {
+  font-size: 72px;
+  font-weight: 900;
+  font-family: 'Trebuchet MS', sans-serif;
+  color: #fff;
+  text-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  animation: countdown-pulse 1s ease-in-out infinite;
+}
+
+@keyframes countdown-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 0.9;
+  }
+}
+
 .status-icon {
   font-size: 24px;
 }

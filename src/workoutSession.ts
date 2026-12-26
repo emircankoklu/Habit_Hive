@@ -25,9 +25,9 @@ export async function logWorkoutSession(
 }
 
 export async function getRecentWorkoutSessions(
-  db: Firestore,
-  userId: string,
-  limit: number = 10
+  _db: Firestore,
+  _userId: string,
+  _limit: number = 10
 ): Promise<WorkoutSession[]> {
   // This would fetch recent sessions from Firestore
   // For now, return empty array as this is a placeholder

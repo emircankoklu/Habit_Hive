@@ -72,13 +72,13 @@ describe('calculateJointAngles', () => {
 
 describe('calculateFrameMetrics', () => {
   it('calculates frame metrics from landmarks', () => {
-    const landmarks = Array.from({ length: 33 }, (_, i) => ({
+    const landmarks = Array.from({ length: 33 }, () => ({
       x: 0.5,
-      y: 0.3 + (i * 0.02),
+      y: 0.3 + (Math.random() * 0.4),
       visibility: 0.9,
     }));
 
-    const metrics = calculateFrameMetrics(landmarks, 640, 480);
+    const metrics = calculateFrameMetrics(landmarks);
 
     expect(metrics).toHaveProperty('bodyVisibility');
     expect(metrics).toHaveProperty('bodyRatio');
@@ -96,7 +96,7 @@ describe('calculateFrameMetrics', () => {
 
 describe('validateLandmarks', () => {
   it('validates landmarks with sufficient confidence', () => {
-    const landmarks = Array.from({ length: 33 }, (_, i) => ({
+    const landmarks = Array.from({ length: 33 }, () => ({
       x: 0.5,
       y: 0.5,
       visibility: 0.8,
@@ -107,7 +107,7 @@ describe('validateLandmarks', () => {
   });
 
   it('rejects landmarks with insufficient confidence', () => {
-    const landmarks = Array.from({ length: 33 }, (_, i) => ({
+    const landmarks = Array.from({ length: 33 }, () => ({
       x: 0.5,
       y: 0.5,
       visibility: 0.3,
@@ -118,7 +118,7 @@ describe('validateLandmarks', () => {
   });
 
   it('handles missing landmarks', () => {
-    const landmarks = Array.from({ length: 20 }, (_, i) => ({
+    const landmarks = Array.from({ length: 20 }, () => ({
       x: 0.5,
       y: 0.5,
       visibility: 0.8,
@@ -203,7 +203,7 @@ describe('PoseFilter', () => {
     const landmarks3 = [{ x: 0.48, y: 0.48 }];
 
     filter.filterLandmarks(landmarks1, 1000);
-    const filtered2 = filter.filterLandmarks(landmarks2, 1010);
+    filter.filterLandmarks(landmarks2, 1010);
     const filtered3 = filter.filterLandmarks(landmarks3, 1020);
 
     expect(filtered3[0].x).toBeGreaterThan(0.48);

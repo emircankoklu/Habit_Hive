@@ -91,7 +91,6 @@ import {
   saveGeminiKeys,
 } from './geminiService';
 import { LiveWorkoutCenter } from './LiveWorkout';
-import type { WorkoutSession } from './exerciseState';
 import { logWorkoutSession } from './workoutSession';
 
 const WeekTwo = lazy(() => import('./WeekTwo'));
@@ -2574,8 +2573,6 @@ function App() {
         ) : (
           <LiveWorkoutCenter
             userAge={profile?.yas ?? null}
-            userId={user?.uid ?? null}
-            db={db}
             onSessionComplete={async (session) => {
               if (user && db) {
                 try {

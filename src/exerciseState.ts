@@ -70,9 +70,7 @@ export class ExerciseStateMachine {
   private phaseStartTime: number;
   private targetHoldTime: number;
   private tolerance: number;
-  private lastAngleCheck: number;
   private angleStableFrames: number;
-  private stabilityThreshold: number;
   private requiredStableFrames: number;
 
   constructor(definition: ExerciseDefinition, tolerance: number = 0) {
@@ -81,9 +79,7 @@ export class ExerciseStateMachine {
     this.currentPhaseIndex = 0;
     this.phaseStartTime = 0;
     this.targetHoldTime = definition.asamalar[0]?.tutmaSuresiMs ?? 1000;
-    this.lastAngleCheck = 0;
     this.angleStableFrames = 0;
-    this.stabilityThreshold = 3;
     this.requiredStableFrames = 2;
 
     this.state = {
