@@ -1,0 +1,545 @@
+{
+  "kategoriler": [
+    {
+      "id": "esneme",
+      "ad": "Esneme",
+      "ikon": "🧘",
+      "aciklama": "Omuz, sırt, bel ve bacakları nazikçe açan tam ayarlı 7 hareket."
+    },
+    {
+      "id": "basit_ev_egzersizleri",
+      "ad": "Basit Ev Egzersizleri",
+      "ikon": "🏠",
+      "aciklama": "Ekipmansız, ayakta ve kameranın net görebildiği güçlendirici hareketler."
+    },
+    {
+      "id": "masa_basi_durus",
+      "ad": "Masa Başı ve Duruş",
+      "ikon": "🪑",
+      "aciklama": "Kambur duruşu dengeleyen omuz, sırt ve gövde açıcı kısa molalar."
+    },
+    {
+      "id": "isinma_hafif_kardiyo",
+      "ad": "Isınma ve Hafif Kardiyo",
+      "ikon": "🔥",
+      "aciklama": "Nabzı nazikçe yükselten, kan dolaşımını canlandıran ayakta hareketler."
+    },
+    {
+      "id": "nefes_gevseme",
+      "ad": "Nefes ve Gevşeme",
+      "ikon": "🌬️",
+      "aciklama": "Yavaş kol ve gövde eşlikli derin nefes ve rahatlama akışları."
+    }
+  ],
+  "hareketler": [
+    {
+      "id": "esneme-kollar-yukari",
+      "ad": "Kolları Yukarı Uzatma",
+      "kategori": "esneme",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Ayakta dik dur, iki kolunu kulaklarının yanına doğru yukarı uzat ve nefesle bekle.",
+      "animasyonTipi": "yukari_uzatma",
+      "varsayilanTekrar": 4,
+      "gerekenNoktalar": [11, 12, 13, 14, 15, 16, 23, 24],
+      "asamalar": [
+        {
+          "ad": "Kolları yukarı kaldır",
+          "tutmaSuresiMs": 2000,
+          "hedefler": [
+            { "olcum": "solOmuz", "min": 135, "max": 180 },
+            { "olcum": "sagOmuz", "min": 135, "max": 180 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "omuz_asimetrik", "olcum": "omuzSeviyeFarki", "operator": "gt", "esik": 0.18, "mesaj": "Omuzlarını eşit hizada tut", "oncelik": 1 },
+        { "id": "dirsek_bukuk", "olcum": "solDirsek", "operator": "lt", "esik": 135, "mesaj": "Kollarını dirsekten biraz daha uzat", "oncelik": 2 },
+        { "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 18, "mesaj": "Sırtını dik tut", "oncelik": 3 }
+      ]
+    },
+    {
+      "id": "esneme-yana-egilme-sag",
+      "ad": "Sağa Yana Esneme",
+      "kategori": "esneme",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Sol kolunu yukarı kaldırıp gövdeni kontrollü biçimde sağ yana doğru esnet.",
+      "animasyonTipi": "yana_egilme_sag",
+      "varsayilanTekrar": 3,
+      "gerekenNoktalar": [11, 12, 13, 15, 23, 24],
+      "asamalar": [
+        {
+          "ad": "Yana esne ve tut",
+          "tutmaSuresiMs": 2500,
+          "hedefler": [
+            { "olcum": "govdeEgimi", "min": 14, "max": 48 },
+            { "olcum": "solOmuz", "min": 115, "max": 180 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "fazla_egilme", "olcum": "govdeEgimi", "operator": "gt", "esik": 52, "mesaj": "Belini zorlama, biraz doğrul", "oncelik": 1 },
+        { "id": "kol_alcak", "olcum": "solOmuz", "operator": "lt", "esik": 100, "mesaj": "Üstteki kolunu yukarı uzat", "oncelik": 2 }
+      ]
+    },
+    {
+      "id": "esneme-yana-egilme-sol",
+      "ad": "Sola Yana Esneme",
+      "kategori": "esneme",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Sağ kolunu yukarı kaldırıp gövdeni kontrollü biçimde sol yana doğru esnet.",
+      "animasyonTipi": "yana_egilme_sol",
+      "varsayilanTekrar": 3,
+      "gerekenNoktalar": [11, 12, 14, 16, 23, 24],
+      "asamalar": [
+        {
+          "ad": "Yana esne ve tut",
+          "tutmaSuresiMs": 2500,
+          "hedefler": [
+            { "olcum": "govdeEgimi", "min": 14, "max": 48 },
+            { "olcum": "sagOmuz", "min": 115, "max": 180 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "fazla_egilme", "olcum": "govdeEgimi", "operator": "gt", "esik": 52, "mesaj": "Belini zorlama, biraz doğrul", "oncelik": 1 },
+        { "id": "kol_alcak", "olcum": "sagOmuz", "operator": "lt", "esik": 100, "mesaj": "Üstteki kolunu yukarı uzat", "oncelik": 2 }
+      ]
+    },
+    {
+      "id": "esneme-gogus-acma",
+      "ad": "Göğüs ve Omuz Açma",
+      "kategori": "esneme",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Kollarını omuz hizasında iki yana genişçe T şeklinde aç ve göğsünü rahatlat.",
+      "animasyonTipi": "kol_acma",
+      "varsayilanTekrar": 4,
+      "gerekenNoktalar": [11, 12, 13, 14, 15, 16, 23, 24],
+      "asamalar": [
+        {
+          "ad": "Kolları iki yana aç",
+          "tutmaSuresiMs": 2000,
+          "hedefler": [
+            { "olcum": "solOmuz", "min": 70, "max": 118 },
+            { "olcum": "sagOmuz", "min": 70, "max": 118 },
+            { "olcum": "kollarArasiMesafeOrani", "min": 2.1, "max": 4.2 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 16, "mesaj": "Sırtını dik tut", "oncelik": 1 },
+        { "id": "kol_dar", "olcum": "kollarArasiMesafeOrani", "operator": "lt", "esik": 1.8, "mesaj": "Kollarını biraz daha geniş aç", "oncelik": 2 },
+        { "id": "dirsek_bukuk", "olcum": "sagDirsek", "operator": "lt", "esik": 130, "mesaj": "Dirseklerini hafifçe aç", "oncelik": 3 }
+      ]
+    },
+    {
+      "id": "esneme-one-katlanma",
+      "ad": "Kontrollü Öne Eğilme",
+      "kategori": "esneme",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "yan",
+      "aciklama": "Kameraya yan dön. Dizlerini kırmadan kalçadan kontrollü biçimde öne eğil ve arka bacağı esnet.",
+      "animasyonTipi": "one_egilme",
+      "varsayilanTekrar": 3,
+      "gerekenNoktalar": [11, 12, 23, 24, 25, 26, 27, 28],
+      "asamalar": [
+        {
+          "ad": "Kalçadan öne eğil",
+          "tutmaSuresiMs": 2200,
+          "hedefler": [
+            { "olcum": "govdeEgimi", "min": 35, "max": 95 },
+            { "olcum": "solDiz", "min": 145, "max": 180 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "diz_bukuk", "olcum": "solDiz", "operator": "lt", "esik": 140, "mesaj": "Dizlerini çok bükme", "oncelik": 1 },
+        { "id": "cok_egilme", "olcum": "govdeEgimi", "operator": "gt", "esik": 105, "mesaj": "Kendini zorlama, biraz yüksel", "oncelik": 2 }
+      ]
+    },
+    {
+      "id": "esneme-omuz-capraz",
+      "ad": "Çapraz Omuz Germe",
+      "kategori": "esneme",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Bir kolunu göğsünün önünden diğer omzuna doğru geçirip omuz arkasını esnet.",
+      "animasyonTipi": "capraz_omuz",
+      "varsayilanTekrar": 4,
+      "gerekenNoktalar": [11, 12, 13, 14, 15, 16, 23, 24],
+      "asamalar": [
+        {
+          "ad": "Kolu göğüs önünde tut",
+          "tutmaSuresiMs": 2200,
+          "hedefler": [
+            { "olcum": "kollarArasiMesafeOrani", "min": 0.15, "max": 1.1 },
+            { "olcum": "govdeEgimi", "min": 0, "max": 16 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 18, "mesaj": "Sırtını dik tut", "oncelik": 1 },
+        { "id": "omuz_egri", "olcum": "omuzSeviyeFarki", "operator": "gt", "esik": 0.16, "mesaj": "Omuzlarını aşağıda ve eşit tut", "oncelik": 2 }
+      ]
+    },
+    {
+      "id": "esneme-boyun-rahat",
+      "ad": "Omuz İndirme ve Dik Duruş Esnemesi",
+      "kategori": "esneme",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Omuzlarını kulaklarından uzaklaştırıp aşağı indir ve kollarını hafifçe yanlarda aç.",
+      "animasyonTipi": "omuz_rahat",
+      "varsayilanTekrar": 4,
+      "gerekenNoktalar": [11, 12, 13, 14, 23, 24],
+      "asamalar": [
+        {
+          "ad": "Dik dur ve omuzları aç",
+          "tutmaSuresiMs": 2500,
+          "hedefler": [
+            { "olcum": "govdeEgimi", "min": 0, "max": 12 },
+            { "olcum": "solOmuz", "min": 22, "max": 75 },
+            { "olcum": "sagOmuz", "min": 22, "max": 75 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 14, "mesaj": "Sırtını dik tut", "oncelik": 1 },
+        { "id": "omuz_egri", "olcum": "omuzSeviyeFarki", "operator": "gt", "esik": 0.14, "mesaj": "Omuzlarını aynı hizada tut", "oncelik": 2 }
+      ]
+    },
+
+    {
+      "id": "ev-yarim-squat",
+      "ad": "Yarım Çömelme (Squat)",
+      "kategori": "basit_ev_egzersizleri",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "yan",
+      "aciklama": "Kameraya yan dön. Sandalyeye oturur gibi kalçanı geriye alarak dizlerini bük ve tekrar kalk.",
+      "animasyonTipi": "squat",
+      "varsayilanTekrar": 6,
+      "gerekenNoktalar": [11, 12, 23, 24, 25, 26, 27, 28],
+      "asamalar": [
+        {
+          "ad": "Kalçayı indir ve bekle",
+          "tutmaSuresiMs": 700,
+          "hedefler": [
+            { "olcum": "solDiz", "min": 80, "max": 132 },
+            { "olcum": "solKalca", "min": 70, "max": 135 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "cok_egik_sirt", "olcum": "govdeEgimi", "operator": "gt", "esik": 42, "mesaj": "Sırtını dik tut, öne çok eğilme", "oncelik": 1 },
+        { "id": "fazla_derin", "olcum": "solDiz", "operator": "lt", "esik": 70, "mesaj": "Dizlerini fazla zorlama, biraz yüksel", "oncelik": 2 }
+      ]
+    },
+    {
+      "id": "ev-duvar-kol-kaldirma",
+      "ad": "Çift Kol Omuz Presi",
+      "kategori": "basit_ev_egzersizleri",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Dirseklerini 90 derece büküp omuz hizasında tut, ardından kollarını başının üzerine it.",
+      "animasyonTipi": "yukari_uzatma",
+      "varsayilanTekrar": 6,
+      "gerekenNoktalar": [11, 12, 13, 14, 15, 16, 23, 24],
+      "asamalar": [
+        {
+          "ad": "Kolları yukarı it",
+          "tutmaSuresiMs": 700,
+          "hedefler": [
+            { "olcum": "solOmuz", "min": 130, "max": 180 },
+            { "olcum": "sagOmuz", "min": 130, "max": 180 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 16, "mesaj": "Sırtını dik tut", "oncelik": 1 },
+        { "id": "omuz_asimetrik", "olcum": "omuzSeviyeFarki", "operator": "gt", "esik": 0.16, "mesaj": "İki kolunu birlikte kaldır", "oncelik": 2 }
+      ]
+    },
+    {
+      "id": "ev-diz-cekme",
+      "ad": "Ayakta Diz Çekme",
+      "kategori": "basit_ev_egzersizleri",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Dik durarak sırayla dizini bel hizasına doğru kaldır ve dengeni koru.",
+      "animasyonTipi": "diz_kaldirma",
+      "varsayilanTekrar": 6,
+      "gerekenNoktalar": [11, 12, 23, 24, 25, 26, 27, 28],
+      "asamalar": [
+        {
+          "ad": "Dizi yukarı çek",
+          "tutmaSuresiMs": 600,
+          "hedefler": [
+            { "olcum": "dizKalcaOrani", "min": 0.12, "max": 0.9 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 20, "mesaj": "Sırtını dik tut", "oncelik": 1 }
+      ]
+    },
+    { "id": "ev-yan-bacak-acma", "ad": "Yana Bacak Açma", "kategori": "basit_ev_egzersizleri", "tamAyarli": false, "videoYolu": "", "kameraYonu": "on", "aciklama": "Dik dururken bacağını yana kontrollü aç ve kapat.", "animasyonTipi": "kol_acma", "varsayilanTekrar": 6, "gerekenNoktalar": [11, 12, 23, 24, 25, 26, 27, 28], "asamalar": [{ "ad": "Dengeni koru", "tutmaSuresiMs": 1000, "hedefler": [{ "olcum": "govdeEgimi", "min": 0, "max": 22 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 24, "mesaj": "Sırtını dik tut", "oncelik": 1 }] },
+    { "id": "ev-sandalye-kalkis", "ad": "Kontrollü Çömelme ve Kalkış", "kategori": "basit_ev_egzersizleri", "tamAyarli": false, "videoYolu": "", "kameraYonu": "yan", "aciklama": "Hafifçe çömelip dengeli biçimde ayağa kalk.", "animasyonTipi": "squat", "varsayilanTekrar": 6, "gerekenNoktalar": [11, 12, 23, 24, 25, 26], "asamalar": [{ "ad": "Kontrollü kalkış", "tutmaSuresiMs": 800, "hedefler": [{ "olcum": "solDiz", "min": 85, "max": 145 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 42, "mesaj": "Sırtını dik tut", "oncelik": 1 }] },
+    { "id": "ev-topuk-kaldirma", "ad": "Parmak Ucunda Yükselme", "kategori": "basit_ev_egzersizleri", "tamAyarli": false, "videoYolu": "", "kameraYonu": "on", "aciklama": "Ayak parmak uçlarında yavaşça yükselip topuklarını indir.", "animasyonTipi": "omuz_rahat", "varsayilanTekrar": 8, "gerekenNoktalar": [11, 12, 23, 24, 27, 28], "asamalar": [{ "ad": "Dik dur ve yüksel", "tutmaSuresiMs": 1000, "hedefler": [{ "olcum": "govdeEgimi", "min": 0, "max": 15 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 18, "mesaj": "Sırtını dik tut", "oncelik": 1 }] },
+    { "id": "ev-kol-geriye-itme", "ad": "Arka Kol Sıkıştırma", "kategori": "basit_ev_egzersizleri", "tamAyarli": false, "videoYolu": "", "kameraYonu": "yan", "aciklama": "Kollarını hafifçe geriye uzatarak omuz arkasını çalıştır.", "animasyonTipi": "kol_acma", "varsayilanTekrar": 6, "gerekenNoktalar": [11, 12, 13, 14, 23, 24], "asamalar": [{ "ad": "Kolları uzat", "tutmaSuresiMs": 1000, "hedefler": [{ "olcum": "solDirsek", "min": 140, "max": 180 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 25, "mesaj": "Sırtını dik tut", "oncelik": 1 }] },
+
+    {
+      "id": "masa-dik-durus",
+      "ad": "Kürek Kemiği Sıkıştırma (W Duruşu)",
+      "kategori": "masa_basi_durus",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Dirseklerini büküp yanlara çekerek W harfi oluştur; omuzlarını geriye aç.",
+      "animasyonTipi": "kol_acma",
+      "varsayilanTekrar": 4,
+      "gerekenNoktalar": [11, 12, 13, 14, 15, 16, 23, 24],
+      "asamalar": [
+        {
+          "ad": "W pozisyonunda tut",
+          "tutmaSuresiMs": 2200,
+          "hedefler": [
+            { "olcum": "solDirsek", "min": 55, "max": 115 },
+            { "olcum": "sagDirsek", "min": 55, "max": 115 },
+            { "olcum": "solOmuz", "min": 40, "max": 95 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 15, "mesaj": "Sırtını dik tut", "oncelik": 1 },
+        { "id": "omuz_egri", "olcum": "omuzSeviyeFarki", "operator": "gt", "esik": 0.15, "mesaj": "Omuzlarını eşitle", "oncelik": 2 }
+      ]
+    },
+    {
+      "id": "masa-omuz-yukari",
+      "ad": "Omuzları Yukarı Çek ve Bırak",
+      "kategori": "masa_basi_durus",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Omuzlarını serbest bırakıp gövdeni dikleştir, boyun ve sırt gerginliğini azalt.",
+      "animasyonTipi": "omuz_rahat",
+      "varsayilanTekrar": 4,
+      "gerekenNoktalar": [11, 12, 13, 14, 23, 24],
+      "asamalar": [
+        {
+          "ad": "Omuz hizasını düzelt",
+          "tutmaSuresiMs": 2000,
+          "hedefler": [
+            { "olcum": "govdeEgimi", "min": 0, "max": 12 },
+            { "olcum": "omuzSeviyeFarki", "min": 0, "max": 0.12 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 14, "mesaj": "Sırtını dik tut", "oncelik": 1 },
+        { "id": "omuz_egri", "olcum": "omuzSeviyeFarki", "operator": "gt", "esik": 0.13, "mesaj": "İki omzunu aynı seviyede tut", "oncelik": 2 }
+      ]
+    },
+    {
+      "id": "masa-govde-rotasyon",
+      "ad": "Yüksek Kol Açılışı ile Sırt Rahatlatma",
+      "kategori": "masa_basi_durus",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "İki kolunu geniş V şeklinde yukarı açıp üst sırtını geriye doğru hafifçe esnet.",
+      "animasyonTipi": "yukari_uzatma",
+      "varsayilanTekrar": 4,
+      "gerekenNoktalar": [11, 12, 13, 14, 15, 16, 23, 24],
+      "asamalar": [
+        {
+          "ad": "V pozisyonunda açıl",
+          "tutmaSuresiMs": 2000,
+          "hedefler": [
+            { "olcum": "solOmuz", "min": 115, "max": 175 },
+            { "olcum": "sagOmuz", "min": 115, "max": 175 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 16, "mesaj": "Sırtını dik tut", "oncelik": 1 }
+      ]
+    },
+    { "id": "masa-kol-uzatma", "ad": "Masa Başında T-Duruşu", "kategori": "masa_basi_durus", "tamAyarli": false, "videoYolu": "", "kameraYonu": "on", "aciklama": "Kollarını yanlara uzatıp avuç içlerini karşıya çevir.", "animasyonTipi": "kol_acma", "varsayilanTekrar": 4, "gerekenNoktalar": [11, 12, 13, 14, 15, 16, 23, 24], "asamalar": [{ "ad": "Kolları yanlara aç", "tutmaSuresiMs": 2000, "hedefler": [{ "olcum": "solOmuz", "min": 70, "max": 115 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 16, "mesaj": "Sırtını dik tut", "oncelik": 1 }] },
+    { "id": "masa-el-bilek-germe", "ad": "Öne Kol Uzatma ve Esnetme", "kategori": "masa_basi_durus", "tamAyarli": false, "videoYolu": "", "kameraYonu": "on", "aciklama": "Kollarını düz şekilde öne uzatarak bilek ve ön kolunu rahatlat.", "animasyonTipi": "capraz_omuz", "varsayilanTekrar": 4, "gerekenNoktalar": [11, 12, 13, 14, 15, 16], "asamalar": [{ "ad": "Kolları uzat", "tutmaSuresiMs": 1800, "hedefler": [{ "olcum": "solDirsek", "min": 140, "max": 180 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 18, "mesaj": "Sırtını dik tut", "oncelik": 1 }] },
+    { "id": "masa-yan-boyun", "ad": "Masa Başı Üst Sırt Açma", "kategori": "masa_basi_durus", "tamAyarli": false, "videoYolu": "", "kameraYonu": "on", "aciklama": "Gövdeni sağa sola hafifçe esneterek sırtını aç.", "animasyonTipi": "yana_egilme_sag", "varsayilanTekrar": 3, "gerekenNoktalar": [11, 12, 23, 24], "asamalar": [{ "ad": "Yana esne", "tutmaSuresiMs": 1800, "hedefler": [{ "olcum": "govdeEgimi", "min": 12, "max": 45 }] }], "hataKurallari": [{ "id": "fazla_egilme", "olcum": "govdeEgimi", "operator": "gt", "esik": 50, "mesaj": "Belini zorlama", "oncelik": 1 }] },
+    { "id": "masa-ayakta-gerinme", "ad": "Kısa Ayağa Kalkış Esnemesi", "kategori": "masa_basi_durus", "tamAyarli": false, "videoYolu": "", "kameraYonu": "on", "aciklama": "Masadan kalkıp tüm gövdeni yukarı doğru gerindir.", "animasyonTipi": "yukari_uzatma", "varsayilanTekrar": 3, "gerekenNoktalar": [11, 12, 13, 14, 23, 24], "asamalar": [{ "ad": "Yukarı uzan", "tutmaSuresiMs": 2000, "hedefler": [{ "olcum": "solOmuz", "min": 130, "max": 180 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 18, "mesaj": "Sırtını dik tut", "oncelik": 1 }] },
+
+    {
+      "id": "kardiyo-yerinde-adim",
+      "ad": "Yerinde Diz Kaldırma Adımı",
+      "kategori": "isinma_hafif_kardiyo",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Ritmik şekilde bir dizini yukarı kaldırıp indir, kollarını karşıt hareket ettir.",
+      "animasyonTipi": "diz_kaldirma",
+      "varsayilanTekrar": 8,
+      "gerekenNoktalar": [11, 12, 23, 24, 25, 26, 27, 28],
+      "asamalar": [
+        {
+          "ad": "Dizi ritmik kaldır",
+          "tutmaSuresiMs": 350,
+          "hedefler": [
+            { "olcum": "dizKalcaOrani", "min": 0.1, "max": 0.92 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 20, "mesaj": "Sırtını dik tut", "oncelik": 1 }
+      ]
+    },
+    {
+      "id": "kardiyo-kol-daire",
+      "ad": "Geniş Kol Açma Kapama",
+      "kategori": "isinma_hafif_kardiyo",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Kollarını yanlardan başının üzerine kadar kaldırıp tekrar yanlara indir.",
+      "animasyonTipi": "yukari_uzatma",
+      "varsayilanTekrar": 8,
+      "gerekenNoktalar": [11, 12, 13, 14, 15, 16, 23, 24],
+      "asamalar": [
+        {
+          "ad": "Kolları tepeye kaldır",
+          "tutmaSuresiMs": 400,
+          "hedefler": [
+            { "olcum": "solOmuz", "min": 130, "max": 180 },
+            { "olcum": "sagOmuz", "min": 130, "max": 180 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 18, "mesaj": "Sırtını dik tut", "oncelik": 1 }
+      ]
+    },
+    {
+      "id": "kardiyo-capraz-dokunus",
+      "ad": "Çapraz Kol-Omuz Hareketi",
+      "kategori": "isinma_hafif_kardiyo",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Kollarını yanlara açıp ardından göğsünün önünde çapraz kavuştur.",
+      "animasyonTipi": "kol_acma",
+      "varsayilanTekrar": 8,
+      "gerekenNoktalar": [11, 12, 13, 14, 15, 16, 23, 24],
+      "asamalar": [
+        {
+          "ad": "Kolları geniş aç",
+          "tutmaSuresiMs": 450,
+          "hedefler": [
+            { "olcum": "kollarArasiMesafeOrani", "min": 2.0, "max": 4.2 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 18, "mesaj": "Sırtını dik tut", "oncelik": 1 }
+      ]
+    },
+    { "id": "kardiyo-yan-adim", "ad": "Yana Adım ve Kol Kaldırma", "kategori": "isinma_hafif_kardiyo", "tamAyarli": false, "videoYolu": "", "kameraYonu": "on", "aciklama": "Sağa ve sola adım atarken kollarını omuz hizasına kaldır.", "animasyonTipi": "kol_acma", "varsayilanTekrar": 8, "gerekenNoktalar": [11, 12, 15, 16, 23, 24], "asamalar": [{ "ad": "Kolları omuz hizasına aç", "tutmaSuresiMs": 500, "hedefler": [{ "olcum": "solOmuz", "min": 65, "max": 120 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 20, "mesaj": "Sırtını dik tut", "oncelik": 1 }] },
+    { "id": "kardiyo-boks-yumruk", "ad": "Hafif Gölge Yumruk", "kategori": "isinma_hafif_kardiyo", "tamAyarli": false, "videoYolu": "", "kameraYonu": "on", "aciklama": "Sırayla kollarını öne doğru hafif tempoyla uzat.", "animasyonTipi": "capraz_omuz", "varsayilanTekrar": 8, "gerekenNoktalar": [11, 12, 13, 14, 15, 16], "asamalar": [{ "ad": "Kolu öne uzat", "tutmaSuresiMs": 400, "hedefler": [{ "olcum": "solDirsek", "min": 140, "max": 180 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 20, "mesaj": "Sırtını dik tut", "oncelik": 1 }] },
+    { "id": "kardiyo-topuk-kalca", "ad": "Yerinde Topuk Çekme", "kategori": "isinma_hafif_kardiyo", "tamAyarli": false, "videoYolu": "", "kameraYonu": "yan", "aciklama": "Dizini bükerek topuğunu geriye doğru hafifçe çek.", "animasyonTipi": "diz_kaldirma", "varsayilanTekrar": 8, "gerekenNoktalar": [11, 12, 23, 24, 25, 26, 27, 28], "asamalar": [{ "ad": "Dizi bük", "tutmaSuresiMs": 450, "hedefler": [{ "olcum": "solDiz", "min": 75, "max": 135 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 22, "mesaj": "Sırtını dik tut", "oncelik": 1 }] },
+    { "id": "kardiyo-yavas-tempo", "ad": "Ritmik Yürüyüş Isınması", "kategori": "isinma_hafif_kardiyo", "tamAyarli": false, "videoYolu": "", "kameraYonu": "on", "aciklama": "Olduğun yerde kollarını sallayarak tempolu yürü.", "animasyonTipi": "diz_kaldirma", "varsayilanTekrar": 8, "gerekenNoktalar": [11, 12, 23, 24, 25, 26], "asamalar": [{ "ad": "Tempoyu koru", "tutmaSuresiMs": 600, "hedefler": [{ "olcum": "govdeEgimi", "min": 0, "max": 20 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 22, "mesaj": "Sırtını dik tut", "oncelik": 1 }] },
+
+    {
+      "id": "nefes-kolla-nefes",
+      "ad": "Kollarla Derin Nefes Al ve Ver",
+      "kategori": "nefes_gevseme",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Burnundan 4 saniyede derin nefes alırken kollarını yavaşça yukarı kaldır ve bekle.",
+      "animasyonTipi": "yukari_uzatma",
+      "varsayilanTekrar": 4,
+      "gerekenNoktalar": [11, 12, 13, 14, 15, 16, 23, 24],
+      "asamalar": [
+        {
+          "ad": "Nefes al, kolları yukarıda tut",
+          "tutmaSuresiMs": 3000,
+          "hedefler": [
+            { "olcum": "solOmuz", "min": 130, "max": 180 },
+            { "olcum": "sagOmuz", "min": 130, "max": 180 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 15, "mesaj": "Sırtını dik tut", "oncelik": 1 },
+        { "id": "omuz_asimetrik", "olcum": "omuzSeviyeFarki", "operator": "gt", "esik": 0.16, "mesaj": "Omuzlarını gevşet ve eşitle", "oncelik": 2 }
+      ]
+    },
+    {
+      "id": "nefes-kalp-acilis",
+      "ad": "Göğüs Açarak Nefes Tutma",
+      "kategori": "nefes_gevseme",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Kollarını iki yana açıp göğüs kafesini genişlet, sakin bir nefes tut.",
+      "animasyonTipi": "kol_acma",
+      "varsayilanTekrar": 4,
+      "gerekenNoktalar": [11, 12, 13, 14, 15, 16, 23, 24],
+      "asamalar": [
+        {
+          "ad": "Göğsü aç ve nefes tut",
+          "tutmaSuresiMs": 2800,
+          "hedefler": [
+            { "olcum": "solOmuz", "min": 65, "max": 120 },
+            { "olcum": "sagOmuz", "min": 65, "max": 120 },
+            { "olcum": "kollarArasiMesafeOrani", "min": 1.9, "max": 4.2 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 14, "mesaj": "Sırtını dik tut", "oncelik": 1 }
+      ]
+    },
+    {
+      "id": "nefes-yavas-egilme",
+      "ad": "Sakin Nefesle Yana Salınım",
+      "kategori": "nefes_gevseme",
+      "tamAyarli": true,
+      "videoYolu": "",
+      "kameraYonu": "on",
+      "aciklama": "Nefes verirken gövdeni yavaşça yana bırak ve bedenini gevşet.",
+      "animasyonTipi": "yana_egilme_sag",
+      "varsayilanTekrar": 3,
+      "gerekenNoktalar": [11, 12, 23, 24],
+      "asamalar": [
+        {
+          "ad": "Yana hafifçe esne",
+          "tutmaSuresiMs": 2500,
+          "hedefler": [
+            { "olcum": "govdeEgimi", "min": 12, "max": 42 }
+          ]
+        }
+      ],
+      "hataKurallari": [
+        { "id": "fazla_egilme", "olcum": "govdeEgimi", "operator": "gt", "esik": 48, "mesaj": "Kendini zorlama, biraz doğrul", "oncelik": 1 }
+      ]
+    },
+    { "id": "nefes-omuz-dusurme", "ad": "Omuz Gevşetme Nefesi", "kategori": "nefes_gevseme", "tamAyarli": false, "videoYolu": "", "kameraYonu": "on", "aciklama": "Nefes verirken omuzlarını aşağı bırak ve gevşe.", "animasyonTipi": "omuz_rahat", "varsayilanTekrar": 4, "gerekenNoktalar": [11, 12, 23, 24], "asamalar": [{ "ad": "Omuzları gevşet", "tutmaSuresiMs": 2500, "hedefler": [{ "olcum": "govdeEgimi", "min": 0, "max": 12 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 15, "mesaj": "Sırtını dik tut", "oncelik": 1 }] },
+    { "id": "nefes-denge-durusu", "ad": "Sakin Denge ve Odak Nefesi", "kategori": "nefes_gevseme", "tamAyarli": false, "videoYolu": "", "kameraYonu": "on", "aciklama": "Ayakların yere sağlam basarken 3 derin nefes al.", "animasyonTipi": "omuz_rahat", "varsayilanTekrar": 3, "gerekenNoktalar": [11, 12, 23, 24], "asamalar": [{ "ad": "Dengede kal", "tutmaSuresiMs": 3000, "hedefler": [{ "olcum": "govdeEgimi", "min": 0, "max": 12 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 15, "mesaj": "Sırtını dik tut", "oncelik": 1 }] },
+    { "id": "nefes-kol-indirme", "ad": "Yavaş Kol İndirerek Gevşeme", "kategori": "nefes_gevseme", "tamAyarli": false, "videoYolu": "", "kameraYonu": "on", "aciklama": "Kollarını nefesinle eşzamanlı yavaşça indir.", "animasyonTipi": "yukari_uzatma", "varsayilanTekrar": 4, "gerekenNoktalar": [11, 12, 13, 14, 15, 16], "asamalar": [{ "ad": "Nefesle uzan", "tutmaSuresiMs": 2000, "hedefler": [{ "olcum": "solOmuz", "min": 125, "max": 180 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 15, "mesaj": "Sırtını dik tut", "oncelik": 1 }] },
+    { "id": "nefes-kapanis", "ad": "Dik Duruşta Farkındalık Nefesi", "kategori": "nefes_gevseme", "tamAyarli": false, "videoYolu": "", "kameraYonu": "on", "aciklama": "Oturumu sakin ve dik bir duruşta 3 nefesle kapat.", "animasyonTipi": "omuz_rahat", "varsayilanTekrar": 3, "gerekenNoktalar": [11, 12, 23, 24], "asamalar": [{ "ad": "Sakin nefes", "tutmaSuresiMs": 3000, "hedefler": [{ "olcum": "govdeEgimi", "min": 0, "max": 12 }] }], "hataKurallari": [{ "id": "govde_egik", "olcum": "govdeEgimi", "operator": "gt", "esik": 15, "mesaj": "Sırtını dik tut", "oncelik": 1 }] }
+  ]
+}
