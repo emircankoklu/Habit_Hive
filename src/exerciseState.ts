@@ -66,7 +66,6 @@ export interface WorkoutSession {
 export class ExerciseStateMachine {
   private definition: ExerciseDefinition;
   private state: RepetitionState;
-  private currentPhaseIndex: number = 0;
   private phaseStartTime: number = 0;
   private tolerance: number;
   private angleStableFrames: number = 0;
@@ -212,6 +211,7 @@ export class ExerciseStateMachine {
       feedbackMessage: null,
       formErrors: [],
     };
+    this.phaseStartTime = Date.now();
     this.angleStableFrames = 0;
   }
 
