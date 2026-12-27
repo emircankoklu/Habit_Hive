@@ -55,8 +55,12 @@ export class AudioFeedback {
       console.warn('Ses hatası:', event.error);
     };
 
-    this.synth.speak(utterance);
-    this.lastSpeakTime = now;
+    try {
+      this.synth.speak(utterance);
+      this.lastSpeakTime = now;
+    } catch (e) {
+      console.error('Ses çalınamadı:', e);
+    }
   }
 
   speakPraise(): void {
@@ -84,17 +88,24 @@ export class AudioFeedback {
   }
 
   speakFormCorrection(feedback: string): void {
-    if (feedback && feedback.length < 50) {
+    if (feedback && feedback.length < 80) {
       this.speak(feedback);
     }
   }
 
   speakRepetitionComplete(): void {
-    this.speak('Tekrar tamamlandı.');
+    const messages = [
+      'Bir tane daha!',
+      'Harika!',
+      'Devam!',
+      'Tekrar tamamlandı!',
+    ];
+    const message = messages[Math.floor(Math.random() * messages.length)];
+    this.speak(message);
   }
 
   speakWorkoutComplete(): void {
-    this.speak('Tebrikler! Antrenman tamamlandı.');
+    this.speak('Tebrikler! Antrenmanı başarıyla tamamladın!', true);
   }
 
   speakMovementNotFound(): void {

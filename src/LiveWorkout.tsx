@@ -122,7 +122,6 @@ function CameraPermission({ onGrant, onBack }: { onGrant: () => void; onBack: ()
       <div className="permission-content">
         <p className="permission-text">
           Kameran sadece hareketlerini algılamak için kullanılacak. Görüntüler kaydedilmez veya sunucuya gönderilmez.
-          Poz algılama tamamen telefonun/tarayıcının içinde çalışır.
         </p>
         <p className="permission-warning">
           {EGZERSIZ_AYARLARI.guvenlik.tibbiUyari}
@@ -154,8 +153,11 @@ function PositioningWizard({
 }) {
   const [isStable, setIsStable] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
+  const [feedbackMessage, setFeedbackMessage] = useState<string>('Kadraja gir ve sabitle...');
   const requiredStabilityFrames = Math.floor(EGZERSIZ_AYARLARI.kadraj.kararlilikSuresiMs / 50);
   const stabilityFramesRef = useRef(0);
+  const countdownRef = useRef<number | null>(null);
+  const audioRef = useRef<AudioFeedback | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -164,6 +166,8 @@ function PositioningWizard({
   const animationRef = useRef<number | null>(null);
 
   useEffect(() => {
+    audioRef.current = new AudioFeedback();
+    
     async function setupCamera() {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -232,10 +236,54 @@ function PositioningWizard({
         canvas.width = video.videoWidth;
         canvas.height = video.videoHeight;
 
+        // Kamerayı ayna gibi göster
+        ctx.save();
+        ctx.scale(-1, 1);
+        ctx.translate(-canvas.width, 0);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+
         const results = landmarkerRef.current!.detectForVideo(video, performance.now());
 
         if (results.landmarks && results.landmarks[0]) {
           const landmarks = results.landmarks[0] as NormalizedLandmark[];
+          
+          // Landmark'ları çiz
+          ctx.save();
+          ctx.scale(-1, 1);
+          ctx.translate(-canvas.width, 0);
+          
+          // İskelet çiz
+          ctx.strokeStyle = '#4ade80';
+          ctx.lineWidth = 3;
+          const connections = [
+            [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
+            [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]
+          ];
+          
+          connections.forEach(([start, end]) => {
+            const startLm = landmarks[start];
+            const endLm = landmarks[end];
+            if (startLm && endLm) {
+              ctx.beginPath();
+              ctx.moveTo(startLm.x * canvas.width, startLm.y * canvas.height);
+              ctx.lineTo(endLm.x * canvas.width, endLm.y * canvas.height);
+              ctx.stroke();
+            }
+          });
+          
+          // Eklem noktalarını çiz
+          ctx.fillStyle = '#fbbf24';
+          landmarks.forEach((lm) => {
+            if (lm.visibility && lm.visibility > 0.5) {
+              ctx.beginPath();
+              ctx.arc(lm.x * canvas.width, lm.y * canvas.height, 5, 0, 2 * Math.PI);
+              ctx.fill();
+            }
+          });
+          
+          ctx.restore();
+
           const frameMetrics = calculateFrameMetrics(landmarks);
 
           const thresholds = {
@@ -251,16 +299,46 @@ function PositioningWizard({
 
           if (stable) {
             stabilityFramesRef.current++;
-            if (stabilityFramesRef.current >= requiredStabilityFrames && countdown === null) {
+            if (stabilityFramesRef.current >= requiredStabilityFrames && countdownRef.current === null) {
               // Stabil pozisyon sağlandı - geri sayımı başlat
               setIsStable(true);
+              countdownRef.current = 3;
               setCountdown(3);
+              setFeedbackMessage('Pozisyon doğru! Başlıyor...');
+              audioRef.current?.speak('Harika! Üç, iki, bir, başla!');
             }
           } else {
             stabilityFramesRef.current = 0;
             setIsStable(false);
+            if (countdownRef.current !== null) {
+              countdownRef.current = null;
+              setCountdown(null);
+            }
+            
+            // Kullanıcıya ne yapması gerektiğini söyle
+            if (frameMetrics.bodyVisibility < thresholds.minVisibility) {
+              setFeedbackMessage('Tamamen kadraja gir');
+            } else if (frameMetrics.bodyRatio < thresholds.minBodyRatio) {
+              setFeedbackMessage('Kameradan biraz uzaklaş');
+            } else if (frameMetrics.bodyRatio > thresholds.maxBodyRatio) {
+              setFeedbackMessage('Kameraya biraz yaklaş');
+            } else if (frameMetrics.centerX < thresholds.minCenterX) {
+              setFeedbackMessage('Sağa kaydır');
+            } else if (frameMetrics.centerX > thresholds.maxCenterX) {
+              setFeedbackMessage('Sola kaydır');
+            } else {
+              setFeedbackMessage('Kadraja gir ve sabitle...');
+            }
+          }
+        } else {
+          // Hiç kişi algılanmadı
+          stabilityFramesRef.current = 0;
+          setIsStable(false);
+          if (countdownRef.current !== null) {
+            countdownRef.current = null;
             setCountdown(null);
           }
+          setFeedbackMessage('Kadraja gir');
         }
       }
 
@@ -268,19 +346,23 @@ function PositioningWizard({
     };
 
     detect();
-  }, [requiredStabilityFrames, countdown]);
+  }, [requiredStabilityFrames]);
 
   // Geri sayım efekti
   useEffect(() => {
     if (countdown === null) return;
 
     if (countdown === 0) {
-      onReady();
+      setTimeout(() => {
+        onReady();
+      }, 500);
       return;
     }
 
     const timer = setTimeout(() => {
-      setCountdown(countdown - 1);
+      const next = countdown - 1;
+      countdownRef.current = next;
+      setCountdown(next);
     }, 1000);
 
     return () => clearTimeout(timer);
@@ -308,12 +390,12 @@ function PositioningWizard({
             ) : isStable ? (
               <div className="positioning-status positioning-status--success">
                 <span className="status-icon" aria-hidden="true">✓</span>
-                <p>Pozisyon doğru! Başlıyor...</p>
+                <p>{feedbackMessage}</p>
               </div>
             ) : (
               <div className="positioning-status positioning-status--waiting">
                 <span className="status-icon" aria-hidden="true">⟳</span>
-                <p>Kadraja gir ve sabitle...</p>
+                <p>{feedbackMessage}</p>
               </div>
             )}
           </div>
@@ -354,10 +436,10 @@ function LiveExercise({
 }) {
   const [reps, setReps] = useState(0);
   const [elapsed, setElapsed] = useState(0);
-  const [phase, setPhase] = useState<string>('Başlangıç');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(true);
+  const [motivationPopup, setMotivationPopup] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -368,6 +450,7 @@ function LiveExercise({
   const animationRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(Date.now());
   const pausedTimeRef = useRef<number>(0);
+  const lastRepCount = useRef<number>(0);
 
   const ageIntensity = yasIcinYogunlukAl(userAge);
 
@@ -485,14 +568,29 @@ function LiveExercise({
               const state = stateMachineRef.current.update(angles, performance.now());
 
               setReps(state.count);
-              setPhase(state.currentPhase);
               setFeedback(state.feedbackMessage);
 
+              // Yeni tekrar tamamlandı
+              if (state.count > lastRepCount.current) {
+                lastRepCount.current = state.count;
+                showMotivation();
+                
+                if (audioRef.current && audioEnabled) {
+                  const motivations = [
+                    'Müthiş! Yağlar eriyor!',
+                    'Harika! Devam et!',
+                    'Süpersin! Bir tane daha!',
+                    'Bravo! Mükemmel gidiyorsun!',
+                    'Efsane! Durulamıyorsun!',
+                  ];
+                  const msg = motivations[Math.floor(Math.random() * motivations.length)];
+                  audioRef.current.speak(msg, true);
+                }
+              }
+
               if (audioRef.current && audioEnabled) {
-                if (state.feedbackMessage && state.feedbackMessage.includes('tamamlandı')) {
-                  audioRef.current.speakRepetitionComplete();
-                } else if (state.formErrors.length > 0) {
-                  audioRef.current.speakFormCorrection(state.formErrors[0]);
+                if (state.formErrors.length > 0) {
+                  audioRef.current.speak(state.formErrors[0]);
                 }
               }
 
@@ -521,14 +619,19 @@ function LiveExercise({
   ) => {
     ctx.clearRect(0, 0, width, height);
 
+    // Ayna modu için flip
+    ctx.save();
+    ctx.scale(-1, 1);
+    ctx.translate(-width, 0);
+
     const connections = [
       [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
       [11, 23], [12, 24], [23, 24], [23, 25], [24, 26],
       [25, 27], [26, 28],
     ];
 
-    ctx.strokeStyle = '#087f72';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#4ade80';
+    ctx.lineWidth = 4;
 
     for (const [start, end] of connections) {
       const p1 = landmarks[start];
@@ -542,12 +645,27 @@ function LiveExercise({
       }
     }
 
-    ctx.fillStyle = '#ffcc00';
+    ctx.fillStyle = '#fbbf24';
     for (const lm of landmarks) {
       ctx.beginPath();
-      ctx.arc(lm.x * width, lm.y * height, 5, 0, Math.PI * 2);
+      ctx.arc(lm.x * width, lm.y * height, 6, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    ctx.restore();
+  };
+
+  const showMotivation = () => {
+    const messages = [
+      '🔥 MÜTHIŞ!',
+      '💪 HARIKA!',
+      '⚡ SÜPER!',
+      '🌟 BRAVO!',
+      '🚀 EFSANE!',
+    ];
+    const msg = messages[Math.floor(Math.random() * messages.length)];
+    setMotivationPopup(msg);
+    setTimeout(() => setMotivationPopup(null), 1500);
   };
 
   const togglePause = () => {
@@ -588,76 +706,68 @@ function LiveExercise({
   };
 
   return (
-    <section className="workout-screen workout-live" aria-labelledby="live-title">
-      <div className="workout-live-header">
-        <div>
-          <p className="eyebrow">CANLI ANTRENMAN</p>
-          <h1 id="live-title">{exercise.ad}</h1>
-        </div>
-        <div className="workout-stats">
-          <div className="stat-item">
-            <span className="stat-label">Tekrar</span>
-            <span className="stat-value">{reps} / {exercise.varsayilanTekrar}</span>
-          </div>
-          <div className="stat-item">
-            <span className="stat-label">Süre</span>
-            <span className="stat-value">{formatTime(elapsed)}</span>
-          </div>
-        </div>
-      </div>
-      <div className="workout-live-content">
-        <div className="camera-container">
+    <section className="workout-screen workout-live-fullscreen" aria-labelledby="live-title">
+      <div className="workout-live-container">
+        <div className="camera-fullscreen">
           <video ref={videoRef} className="live-camera" playsInline muted />
           <canvas ref={canvasRef} className="live-canvas" />
-        </div>
-        <div className="workout-feedback">
-          <div className="feedback-phase">
-            <span className="phase-label">Aşama:</span>
-            <span className="phase-value">{phase}</span>
-          </div>
-          {feedback && (
-            <div className="feedback-message" role="status">
-              {feedback}
+          
+          {motivationPopup && (
+            <div className="motivation-popup">
+              <span className="motivation-text">{motivationPopup}</span>
+              <div className="motivation-burst"></div>
             </div>
           )}
+
+          <div className="workout-overlay">
+            <div className="workout-stats-top">
+              <div className="stat-bubble">
+                <span className="stat-label">Tekrar</span>
+                <span className="stat-value">{reps}/{exercise.varsayilanTekrar}</span>
+              </div>
+              <div className="stat-bubble">
+                <span className="stat-label">Süre</span>
+                <span className="stat-value">{formatTime(elapsed)}</span>
+              </div>
+            </div>
+
+            {feedback && (
+              <div className="feedback-bubble">
+                {feedback}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
-      <div className="workout-live-controls">
-        <button
-          className={`control-button${isPaused ? ' is-paused' : ''}`}
-          onClick={togglePause}
-          type="button"
-          aria-label={isPaused ? 'Devam et' : 'Duraklat'}
-        >
-          {isPaused ? '▶' : '⏸'}
-        </button>
-        <button
-          className="control-button control-button--audio"
-          onClick={() => {
-            setAudioEnabled(!audioEnabled);
-            audioRef.current?.setEnabled(!audioEnabled);
-          }}
-          type="button"
-          aria-label={audioEnabled ? 'Sesi kapat' : 'Sesi aç'}
-        >
-          {audioEnabled ? '🔊' : '🔇'}
-        </button>
-        <button
-          className="control-button control-button--finish"
-          onClick={finishWorkout}
-          type="button"
-          aria-label="Bitir"
-        >
-          ✓
-        </button>
-        <button
-          className="control-button control-button--cancel"
-          onClick={onCancel}
-          type="button"
-          aria-label="İptal"
-        >
-          ✕
-        </button>
+
+        <div className="workout-controls-bottom">
+          <button
+            className={`control-button${isPaused ? ' is-paused' : ''}`}
+            onClick={togglePause}
+            type="button"
+            aria-label={isPaused ? 'Devam et' : 'Duraklat'}
+          >
+            {isPaused ? '▶️' : '⏸️'}
+          </button>
+          <button
+            className="control-button control-button--audio"
+            onClick={() => {
+              setAudioEnabled(!audioEnabled);
+              audioRef.current?.setEnabled(!audioEnabled);
+            }}
+            type="button"
+            aria-label={audioEnabled ? 'Sesi kapat' : 'Sesi aç'}
+          >
+            {audioEnabled ? '🔊' : '🔇'}
+          </button>
+          <button
+            className="control-button control-button--cancel"
+            onClick={onCancel}
+            type="button"
+            aria-label="İptal"
+          >
+            ⏹️
+          </button>
+        </div>
       </div>
     </section>
   );

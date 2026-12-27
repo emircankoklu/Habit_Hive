@@ -66,21 +66,15 @@ export interface WorkoutSession {
 export class ExerciseStateMachine {
   private definition: ExerciseDefinition;
   private state: RepetitionState;
-  private currentPhaseIndex: number;
-  private phaseStartTime: number;
-  private targetHoldTime: number;
+  private currentPhaseIndex: number = 0;
+  private phaseStartTime: number = 0;
   private tolerance: number;
-  private angleStableFrames: number;
-  private requiredStableFrames: number;
+  private angleStableFrames: number = 0;
+  private requiredStableFrames: number = 2;
 
   constructor(definition: ExerciseDefinition, tolerance: number = 0) {
     this.definition = definition;
     this.tolerance = tolerance;
-    this.currentPhaseIndex = 0;
-    this.phaseStartTime = 0;
-    this.targetHoldTime = definition.asamalar[0]?.tutmaSuresiMs ?? 1000;
-    this.angleStableFrames = 0;
-    this.requiredStableFrames = 2;
 
     this.state = {
       count: 0,
@@ -95,66 +89,59 @@ export class ExerciseStateMachine {
   }
 
   update(angles: JointAngles, timestamp: number): RepetitionState {
-    const currentPhaseDef = this.definition.asamalar[this.currentPhaseIndex];
-
-    if (!currentPhaseDef) {
+    if (!angles || !this.definition.asamalar || this.definition.asamalar.length === 0) {
+      this.state.feedbackMessage = 'Egzersiz yapılandırılmadı';
       return this.state;
     }
 
-    const targetMet = this.checkTargets(angles, currentPhaseDef.hedefler);
-    const errors = this.checkErrors(angles, this.definition.hataKurallari);
+    const currentPhaseDef = this.definition.asamalar[0];
 
-    this.state.formErrors = errors;
-
+    // Hata kontrolü
+    const errors = this.checkErrors(angles);
     if (errors.length > 0) {
       this.state.consecutiveInvalidFrames++;
-      this.state.totalInvalidFrames++;
+      this.state.formErrors = errors;
       this.state.feedbackMessage = errors[0];
-
-      if (this.state.consecutiveInvalidFrames > 10) {
+      if (this.state.consecutiveInvalidFrames > 15) {
+        this.angleStableFrames = 0;
         this.state.currentPhase = 'baslangic';
-        this.state.lastValidPhase = 'baslangic';
-        this.phaseStartTime = timestamp;
       }
-
       return this.state;
     }
 
     this.state.consecutiveInvalidFrames = 0;
+    this.state.formErrors = [];
 
-    if (targetMet) {
-      this.angleStableFrames++;
+    // Hedef kontrol
+    const targetMet = this.checkTargets(angles, currentPhaseDef.hedefler);
 
-      if (this.angleStableFrames >= this.requiredStableFrames) {
-        const timeInPhase = timestamp - this.phaseStartTime;
+    if (!targetMet) {
+      this.angleStableFrames = 0;
+      this.state.feedbackMessage = 'Doğru pozisyona gel';
+      return this.state;
+    }
 
-        if (this.state.currentPhase === 'baslangic' || this.state.currentPhase === 'donus') {
-          this.state.currentPhase = 'hareket';
-          this.state.lastValidPhase = 'hareket';
+    this.angleStableFrames++;
+
+    if (this.angleStableFrames >= this.requiredStableFrames) {
+      const timeInPhase = timestamp - this.phaseStartTime;
+
+      if (this.state.currentPhase === 'baslangic') {
+        this.state.currentPhase = 'hareket';
+        this.phaseStartTime = timestamp;
+        this.angleStableFrames = 0;
+        this.state.feedbackMessage = 'Hareket başla!';
+      } else if (this.state.currentPhase === 'hareket') {
+        if (timeInPhase >= currentPhaseDef.tutmaSuresiMs) {
+          this.state.count++;
+          this.state.currentPhase = 'baslangic';
           this.phaseStartTime = timestamp;
           this.angleStableFrames = 0;
-          this.state.feedbackMessage = currentPhaseDef.ad;
-        } else if (this.state.currentPhase === 'hareket') {
-          if (timeInPhase >= this.targetHoldTime) {
-            this.state.currentPhase = 'tutma';
-            this.state.lastValidPhase = 'tutma';
-            this.phaseStartTime = timestamp;
-            this.state.feedbackMessage = null;
-          } else {
-            this.state.feedbackMessage = 'Pozisyonu koru';
-          }
-        } else if (this.state.currentPhase === 'tutma') {
-          this.completeRepetition(timestamp);
+          this.state.feedbackMessage = `Tekrar: ${this.state.count}`;
+        } else {
+          const remaining = Math.ceil((currentPhaseDef.tutmaSuresiMs - timeInPhase) / 1000);
+          this.state.feedbackMessage = `Tut: ${remaining}s`;
         }
-      }
-    } else {
-      this.angleStableFrames = 0;
-
-      if (this.state.currentPhase === 'hareket' || this.state.currentPhase === 'tutma') {
-        this.state.currentPhase = 'donus';
-        this.state.lastValidPhase = 'donus';
-        this.phaseStartTime = timestamp;
-        this.state.feedbackMessage = 'Başlangıç pozisyonuna dön';
       }
     }
 
@@ -162,8 +149,12 @@ export class ExerciseStateMachine {
   }
 
   private checkTargets(angles: JointAngles, targets: ExerciseTarget[]): boolean {
+    if (!targets || targets.length === 0) return true;
+
     for (const target of targets) {
-      const value = angles[target.olcum];
+      const value = (angles as any)[target.olcum];
+      if (value === undefined) return false;
+
       const min = target.min - this.tolerance;
       const max = target.max + this.tolerance;
 
@@ -174,11 +165,14 @@ export class ExerciseStateMachine {
     return true;
   }
 
-  private checkErrors(angles: JointAngles, rules: ErrorRule[]): string[] {
+  private checkErrors(angles: JointAngles): string[] {
     const errors: string[] = [];
+    if (!this.definition.hataKurallari) return errors;
 
-    for (const rule of rules) {
-      const value = angles[rule.olcum];
+    for (const rule of this.definition.hataKurallari) {
+      const value = (angles as any)[rule.olcum];
+      if (value === undefined) continue;
+
       let triggered = false;
 
       switch (rule.operator) {
@@ -195,7 +189,7 @@ export class ExerciseStateMachine {
           triggered = value >= rule.esik;
           break;
         case 'eq':
-          triggered = Math.abs(value - rule.esik) < 2;
+          triggered = Math.abs(value - rule.esik) < 5;
           break;
       }
 
@@ -204,26 +198,7 @@ export class ExerciseStateMachine {
       }
     }
 
-    errors.sort((a, b) => {
-      const ruleA = this.definition.hataKurallari.find(r => r.mesaj === a);
-      const ruleB = this.definition.hataKurallari.find(r => r.mesaj === b);
-      return (ruleA?.oncelik ?? 999) - (ruleB?.oncelik ?? 999);
-    });
-
     return errors;
-  }
-
-  private completeRepetition(timestamp: number): void {
-    this.state.count++;
-    this.state.currentPhase = 'donus';
-    this.state.lastValidPhase = 'donus';
-    this.phaseStartTime = timestamp;
-    this.angleStableFrames = 0;
-    this.state.feedbackMessage = 'Tekrar tamamlandı!';
-
-    if (this.state.count >= this.definition.varsayilanTekrar) {
-      this.state.feedbackMessage = 'Hedef tamamlandı!';
-    }
   }
 
   reset(): void {
@@ -237,17 +212,11 @@ export class ExerciseStateMachine {
       feedbackMessage: null,
       formErrors: [],
     };
-    this.currentPhaseIndex = 0;
-    this.phaseStartTime = Date.now();
     this.angleStableFrames = 0;
   }
 
   getState(): RepetitionState {
     return { ...this.state };
-  }
-
-  getDefinition(): ExerciseDefinition {
-    return this.definition;
   }
 }
 
