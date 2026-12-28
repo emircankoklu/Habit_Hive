@@ -90,11 +90,13 @@ import {
   getStoredGeminiKeys,
   saveGeminiKeys,
 } from './geminiService';
-import { LiveWorkoutCenter } from './LiveWorkout';
 import { logWorkoutSession } from './workoutSession';
 
 const WeekTwo = lazy(() => import('./WeekTwo'));
 const HoneyTwin = lazy(() => import('./HoneyTwin'));
+const LiveWorkoutCenter = lazy(() =>
+  import('./LiveWorkout').then((module) => ({ default: module.LiveWorkoutCenter }))
+);
 
 type TabKey = 'today' | 'hive' | 'whatif' | 'buzz' | 'badges' | 'practice' | 'profile';
 type Theme = 'light' | 'dark';
@@ -2571,22 +2573,24 @@ function App() {
             </Suspense>
           )
         ) : (
-          <LiveWorkoutCenter
-            userAge={profile?.yas ?? null}
-            onSessionComplete={async (session) => {
-              if (user && db) {
-                try {
-                  await logWorkoutSession(db, user.uid, session);
-                  setNotice(`${session.exerciseName} tamamlandı! ${session.completedRepetitions} tekrar. Kaydedildi.`);
-                } catch (error) {
-                  console.error('Antrenman kaydedilemedi:', error);
+          <Suspense fallback={<div className="feature-note">Egzersiz ekranı yükleniyor…</div>}>
+            <LiveWorkoutCenter
+              userAge={profile?.yas ?? null}
+              onSessionComplete={async (session) => {
+                if (user && db) {
+                  try {
+                    await logWorkoutSession(db, user.uid, session);
+                    setNotice(`${session.exerciseName} tamamlandı! ${session.completedRepetitions} tekrar. Kaydedildi.`);
+                  } catch (error) {
+                    console.error('Antrenman kaydedilemedi:', error);
+                    setNotice(`${session.exerciseName} tamamlandı! ${session.completedRepetitions} tekrar.`);
+                  }
+                } else {
                   setNotice(`${session.exerciseName} tamamlandı! ${session.completedRepetitions} tekrar.`);
                 }
-              } else {
-                setNotice(`${session.exerciseName} tamamlandı! ${session.completedRepetitions} tekrar.`);
-              }
-            }}
-          />
+              }}
+            />
+          </Suspense>
         )}
       </main>
 

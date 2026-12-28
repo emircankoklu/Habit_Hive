@@ -4,17 +4,21 @@ import {
   PoseFilter,
   calculateJointAngles,
   calculateFrameMetrics,
+  getFrameGuidance,
   validateLandmarks,
   checkFrameStability,
   type NormalizedLandmark,
 } from './computerVision';
 import {
   createExerciseStateMachine,
+  getExerciseLandmarkIndices,
+  getRepetitionPraise,
   type ExerciseDefinition,
   type WorkoutSession,
 } from './exerciseState';
 import { AudioFeedback } from './audioFeedback';
 import { EGZERSIZ_AYARLARI, yasIcinYogunlukAl } from './egzersizAyarlari';
+import { getExerciseInfo, type ExerciseBodyRegion } from './exerciseInfo';
 import exercisesData from './data/alistirmalar.json';
 
 type WorkoutScreen = 'category-selection' | 'exercise-selection' | 'camera-permission' | 'positioning' | 'live' | 'completion';
@@ -32,6 +36,19 @@ interface ExerciseData {
 }
 
 const exercises: ExerciseData = exercisesData as unknown as ExerciseData;
+const framingThresholds = {
+  minVisibility: EGZERSIZ_AYARLARI.kadraj.minGorunurlukEsigi,
+  minBodyRatio: EGZERSIZ_AYARLARI.kadraj.minBoyOrani,
+  maxBodyRatio: EGZERSIZ_AYARLARI.kadraj.maxBoyOrani,
+  minHorizontalMargin: EGZERSIZ_AYARLARI.kadraj.minYatayKenar,
+  minCenterX: EGZERSIZ_AYARLARI.kadraj.minMerkezX,
+  maxCenterX: EGZERSIZ_AYARLARI.kadraj.maxMerkezX,
+};
+const framingLandmarks = [11, 12, 23, 24, 25, 26, 27, 28];
+
+function getFrameLandmarkIndices(exercise: ExerciseDefinition): number[] {
+  return [...new Set([...framingLandmarks, ...getExerciseLandmarkIndices(exercise)])];
+}
 
 function WorkoutCategorySelection({ onSelect }: { onSelect: (categoryId: string) => void }) {
   return (
@@ -62,6 +79,124 @@ function WorkoutCategorySelection({ onSelect }: { onSelect: (categoryId: string)
   );
 }
 
+function ExerciseBodyMap({ regions }: { regions: ExerciseBodyRegion[] }) {
+  const isHighlighted = (region: ExerciseBodyRegion) => regions.includes(region);
+
+  return (
+    <svg
+      className="exercise-body-map"
+      viewBox="0 0 120 150"
+      role="img"
+      aria-labelledby="exercise-map-title"
+    >
+      <title id="exercise-map-title">Bu egzersizde kullanılan vücut bölgeleri</title>
+      <circle className="exercise-body-map__head" cx="60" cy="16" r="10" />
+      <path
+        className={`exercise-body-map__region${isHighlighted('neck') ? ' is-active' : ''}`}
+        d="M56 27 L64 27 L65 37 L55 37 Z"
+      />
+      <path
+        className={`exercise-body-map__region${isHighlighted('chest') || isHighlighted('upper-back') || isHighlighted('core') ? ' is-active' : ''}`}
+        d="M47 36 Q60 31 73 36 L79 68 Q60 77 41 68 Z"
+      />
+      <path
+        className={`exercise-body-map__region exercise-body-map__region--limbs${isHighlighted('shoulders') || isHighlighted('arms') ? ' is-active' : ''}`}
+        d="M46 37 L36 41 L27 63 L33 66 L44 50 M74 37 L84 41 L93 63 L87 66 L76 50"
+      />
+      <path
+        className={`exercise-body-map__region${isHighlighted('hips') ? ' is-active' : ''}`}
+        d="M42 67 Q60 72 78 67 L76 82 Q60 88 44 82 Z"
+      />
+      <path
+        className={`exercise-body-map__region${isHighlighted('thighs') ? ' is-active' : ''}`}
+        d="M46 82 L59 85 L56 112 L48 112 Z M61 85 L74 82 L72 112 L64 112 Z"
+      />
+      <path
+        className={`exercise-body-map__region${isHighlighted('calves') ? ' is-active' : ''}`}
+        d="M48 112 L56 112 L54 139 L47 139 Z M64 112 L72 112 L74 139 L67 139 Z"
+      />
+      <path className="exercise-body-map__outline" d="M47 37 L42 68 L45 82 L48 112 L47 139 M73 37 L78 68 L75 82 L72 112 L74 139" />
+    </svg>
+  );
+}
+
+function ExerciseInfoDialog({
+  exercise,
+  onClose,
+}: {
+  exercise: ExerciseDefinition;
+  onClose: () => void;
+}) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const info = getExerciseInfo(exercise.id);
+
+  useEffect(() => {
+    closeButtonRef.current?.focus();
+  }, []);
+
+  const regionLabels: Record<ExerciseBodyRegion, string> = {
+    neck: 'Boyun',
+    shoulders: 'Omuzlar',
+    arms: 'Kollar',
+    chest: 'Göğüs',
+    'upper-back': 'Üst sırt',
+    core: 'Gövde',
+    hips: 'Kalça',
+    thighs: 'Uyluklar',
+    calves: 'Baldırlar',
+  };
+
+  return (
+    <div className="exercise-info-backdrop" onClick={onClose}>
+      <section
+        className="exercise-info-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="exercise-info-title"
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            onClose();
+          } else if (event.key === 'Tab') {
+            event.preventDefault();
+            closeButtonRef.current?.focus();
+          }
+        }}
+      >
+        <div className="exercise-info-dialog__header">
+          <div>
+            <p className="eyebrow">HAREKET REHBERİ</p>
+            <h2 id="exercise-info-title">{exercise.ad}</h2>
+          </div>
+          <button
+            ref={closeButtonRef}
+            className="exercise-info-close"
+            onClick={onClose}
+            type="button"
+            aria-label="Bilgi penceresini kapat"
+          >
+            ×
+          </button>
+        </div>
+        <div className="exercise-info-dialog__content">
+          <ExerciseBodyMap regions={info.regions} />
+          <div className="exercise-info-details">
+            <h3>Çalışan bölgeler</h3>
+            <ul className="exercise-info-regions">
+              {info.regions.map((region) => <li key={region}>{regionLabels[region]}</li>)}
+            </ul>
+            <h3>Hareketin odağı</h3>
+            <p>{info.purpose}</p>
+          </div>
+        </div>
+        <p className="exercise-info-note">
+          Genel egzersiz bilgilendirmesidir; tıbbi tavsiye değildir. Rahatsızlık hissedersen hareketi bırak.
+        </p>
+      </section>
+    </div>
+  );
+}
+
 function ExerciseSelection({
   categoryId,
   onSelect,
@@ -71,7 +206,14 @@ function ExerciseSelection({
   onSelect: (exercise: ExerciseDefinition) => void;
   onBack: () => void;
 }) {
+  const [infoExercise, setInfoExercise] = useState<ExerciseDefinition | null>(null);
+  const infoTriggerRef = useRef<HTMLButtonElement | null>(null);
   const categoryExercises = exercises.hareketler.filter((e) => e.kategori === categoryId);
+
+  const closeExerciseInfo = () => {
+    setInfoExercise(null);
+    requestAnimationFrame(() => infoTriggerRef.current?.focus());
+  };
 
   return (
     <section className="workout-screen" aria-labelledby="exercise-title">
@@ -88,23 +230,37 @@ function ExerciseSelection({
       </button>
       <div className="exercise-list">
         {categoryExercises.map((exercise) => (
-          <button
+          <article
             key={exercise.id}
             className={`exercise-card${exercise.tamAyarli ? ' is-fully-configured' : ''}`}
-            onClick={() => onSelect(exercise)}
-            type="button"
           >
-            <div className="exercise-card__header">
-              <h2>{exercise.ad}</h2>
-              {!exercise.tamAyarli && <span className="exercise-badge">Beta</span>}
-            </div>
-            <p>{exercise.aciklama}</p>
-            <p className="exercise-meta">
-              {exercise.varsayilanTekrar} tekrar · {exercise.kameraYonu === 'on' ? 'Ön görünüş' : 'Yan görünüş'}
-            </p>
-          </button>
+            <button className="exercise-card__select" onClick={() => onSelect(exercise)} type="button">
+              <span className="exercise-card__header">
+                <span className="exercise-card__title">{exercise.ad}</span>
+                {!exercise.tamAyarli && <span className="exercise-badge">Beta</span>}
+              </span>
+              <span className="exercise-card__description">{exercise.aciklama}</span>
+              <span className="exercise-meta">
+                {exercise.varsayilanTekrar} tekrar · {exercise.kameraYonu === 'on' ? 'Ön görünüş' : 'Yan görünüş'}
+              </span>
+            </button>
+            <button
+              className="exercise-info-trigger"
+              onClick={(event) => {
+                infoTriggerRef.current = event.currentTarget;
+                setInfoExercise(exercise);
+              }}
+              type="button"
+              aria-label={`${exercise.ad} hakkında bilgi`}
+            >
+              Hareket hakkında
+            </button>
+          </article>
         ))}
       </div>
+      {infoExercise && (
+        <ExerciseInfoDialog exercise={infoExercise} onClose={closeExerciseInfo} />
+      )}
     </section>
   );
 }
@@ -154,8 +310,9 @@ function PositioningWizard({
   const [isStable, setIsStable] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string>('Kadraja gir ve sabitle...');
-  const requiredStabilityFrames = Math.floor(EGZERSIZ_AYARLARI.kadraj.kararlilikSuresiMs / 50);
-  const stabilityFramesRef = useRef(0);
+  const [audioEnabled, setAudioEnabled] = useState(true);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const stabilityStartTimeRef = useRef<number | null>(null);
   const countdownRef = useRef<number | null>(null);
   const audioRef = useRef<AudioFeedback | null>(null);
 
@@ -167,10 +324,12 @@ function PositioningWizard({
 
   useEffect(() => {
     audioRef.current = new AudioFeedback();
+    audioRef.current.setMinSpeakInterval(EGZERSIZ_AYARLARI.geriBildirim.sesliBildirimBeklemeMs);
     
     async function setupCamera() {
+      let stream: MediaStream | null = null;
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
+        stream = await navigator.mediaDevices.getUserMedia({
           video: {
             width: { ideal: EGZERSIZ_AYARLARI.performans.kameraGenislik },
             height: { ideal: EGZERSIZ_AYARLARI.performans.kameraYukseklik },
@@ -206,6 +365,8 @@ function PositioningWizard({
         startDetection();
       } catch (error) {
         console.error('Kamera başlatılamadı:', error);
+        stream?.getTracks().forEach(track => track.stop());
+        setCameraError('Kamera başlatılamadı. İzinleri kontrol edip yeniden deneyin.');
       }
     }
 
@@ -219,8 +380,16 @@ function PositioningWizard({
         const stream = videoRef.current.srcObject as MediaStream;
         stream.getTracks().forEach(track => track.stop());
       }
+      landmarkerRef.current?.close();
+      audioRef.current?.cancel();
     };
   }, []);
+
+  useEffect(() => {
+    if (audioEnabled && feedbackMessage && countdown === null) {
+      audioRef.current?.speak(feedbackMessage, true);
+    }
+  }, [audioEnabled, countdown, feedbackMessage]);
 
   const startDetection = useCallback(() => {
     if (!videoRef.current || !landmarkerRef.current || !canvasRef.current) return;
@@ -284,61 +453,55 @@ function PositioningWizard({
           
           ctx.restore();
 
-          const frameMetrics = calculateFrameMetrics(landmarks);
-
-          const thresholds = {
-            minVisibility: EGZERSIZ_AYARLARI.kadraj.minGorunurlukEsigi,
-            minBodyRatio: EGZERSIZ_AYARLARI.kadraj.minBoyOrani,
-            maxBodyRatio: EGZERSIZ_AYARLARI.kadraj.maxBoyOrani,
-            minHorizontalMargin: EGZERSIZ_AYARLARI.kadraj.minYatayKenar,
-            minCenterX: EGZERSIZ_AYARLARI.kadraj.minMerkezX,
-            maxCenterX: EGZERSIZ_AYARLARI.kadraj.maxMerkezX,
-          };
-
-          const stable = checkFrameStability(frameMetrics, thresholds);
+          const frameMetrics = calculateFrameMetrics(landmarks, getFrameLandmarkIndices(exercise));
+          const guidance = getFrameGuidance(frameMetrics, framingThresholds, exercise.kameraYonu);
+          const requiredPointsVisible = validateLandmarks(
+            landmarks,
+            getExerciseLandmarkIndices(exercise),
+            EGZERSIZ_AYARLARI.performans.minAlgilamaGuveni
+          );
+          const stable = checkFrameStability(frameMetrics, framingThresholds) &&
+            guidance === null &&
+            requiredPointsVisible;
 
           if (stable) {
-            stabilityFramesRef.current++;
-            if (stabilityFramesRef.current >= requiredStabilityFrames && countdownRef.current === null) {
+            const timestamp = performance.now();
+            if (stabilityStartTimeRef.current === null) {
+              stabilityStartTimeRef.current = timestamp;
+            }
+            if (
+              timestamp - stabilityStartTimeRef.current >= EGZERSIZ_AYARLARI.kadraj.kararlilikSuresiMs &&
+              countdownRef.current === null
+            ) {
               // Stabil pozisyon sağlandı - geri sayımı başlat
               setIsStable(true);
               countdownRef.current = 3;
               setCountdown(3);
               setFeedbackMessage('Pozisyon doğru! Başlıyor...');
-              audioRef.current?.speak('Harika! Üç, iki, bir, başla!');
+              audioRef.current?.speak('Harika! Üç, iki, bir, başla!', true);
             }
           } else {
-            stabilityFramesRef.current = 0;
+            stabilityStartTimeRef.current = null;
             setIsStable(false);
             if (countdownRef.current !== null) {
               countdownRef.current = null;
               setCountdown(null);
             }
             
-            // Kullanıcıya ne yapması gerektiğini söyle
-            if (frameMetrics.bodyVisibility < thresholds.minVisibility) {
-              setFeedbackMessage('Tamamen kadraja gir');
-            } else if (frameMetrics.bodyRatio < thresholds.minBodyRatio) {
-              setFeedbackMessage('Kameradan biraz uzaklaş');
-            } else if (frameMetrics.bodyRatio > thresholds.maxBodyRatio) {
-              setFeedbackMessage('Kameraya biraz yaklaş');
-            } else if (frameMetrics.centerX < thresholds.minCenterX) {
-              setFeedbackMessage('Sağa kaydır');
-            } else if (frameMetrics.centerX > thresholds.maxCenterX) {
-              setFeedbackMessage('Sola kaydır');
-            } else {
-              setFeedbackMessage('Kadraja gir ve sabitle...');
-            }
+            setFeedbackMessage(guidance ?? 'Hareket için gereken eklemleri tamamen kadraja alın.');
           }
         } else {
-          // Hiç kişi algılanmadı
-          stabilityFramesRef.current = 0;
+          stabilityStartTimeRef.current = null;
           setIsStable(false);
           if (countdownRef.current !== null) {
             countdownRef.current = null;
             setCountdown(null);
           }
-          setFeedbackMessage('Kadraja gir');
+          const frameMetrics = calculateFrameMetrics([], getFrameLandmarkIndices(exercise));
+          setFeedbackMessage(
+            getFrameGuidance(frameMetrics, framingThresholds, exercise.kameraYonu) ??
+            'Kadraja gir ve sabitle...'
+          );
         }
       }
 
@@ -346,17 +509,17 @@ function PositioningWizard({
     };
 
     detect();
-  }, [requiredStabilityFrames]);
+  }, [exercise]);
 
   // Geri sayım efekti
   useEffect(() => {
     if (countdown === null) return;
 
     if (countdown === 0) {
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         onReady();
       }, 500);
-      return;
+      return () => clearTimeout(timer);
     }
 
     const timer = setTimeout(() => {
@@ -395,7 +558,7 @@ function PositioningWizard({
             ) : (
               <div className="positioning-status positioning-status--waiting">
                 <span className="status-icon" aria-hidden="true">⟳</span>
-                <p>{feedbackMessage}</p>
+                <p aria-live="polite">{cameraError ?? feedbackMessage}</p>
               </div>
             )}
           </div>
@@ -406,6 +569,18 @@ function PositioningWizard({
           <p className="camera-instruction">
             {EGZERSIZ_AYARLARI.guvenlik.kameraTalimat}
           </p>
+          <button
+            className="secondary-button workout-audio-toggle"
+            onClick={() => {
+              const nextEnabled = !audioEnabled;
+              setAudioEnabled(nextEnabled);
+              audioRef.current?.setEnabled(nextEnabled);
+            }}
+            type="button"
+            aria-pressed={audioEnabled}
+          >
+            {audioEnabled ? '🔊 Sesli yönlendirme açık' : '🔇 Sesli yönlendirme kapalı'}
+          </button>
           {exercise.kameraYonu === 'yan' && (
             <p className="view-instruction">Kameraya yan dön.</p>
           )}
@@ -436,10 +611,11 @@ function LiveExercise({
 }) {
   const [reps, setReps] = useState(0);
   const [elapsed, setElapsed] = useState(0);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string>('Kadraja gir ve tüm vücudunu göster.');
   const [isPaused, setIsPaused] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(true);
   const [motivationPopup, setMotivationPopup] = useState<string | null>(null);
+  const [cameraError, setCameraError] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -450,6 +626,11 @@ function LiveExercise({
   const animationRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(Date.now());
   const pausedTimeRef = useRef<number>(0);
+  const pauseStartedAtRef = useRef<number | null>(null);
+  const isPausedRef = useRef(false);
+  const finishedRef = useRef(false);
+  const motivationTimeoutRef = useRef<number | null>(null);
+  const lastSpokenFeedbackRef = useRef<string | null>(null);
   const lastRepCount = useRef<number>(0);
 
   const ageIntensity = yasIcinYogunlukAl(userAge);
@@ -459,16 +640,21 @@ function LiveExercise({
       EGZERSIZ_AYARLARI.geriBildirim.sesDili,
       EGZERSIZ_AYARLARI.geriBildirim.sesHizi
     );
+    audioRef.current.setMinSpeakInterval(EGZERSIZ_AYARLARI.geriBildirim.sesliBildirimBeklemeMs);
 
     return () => {
       audioRef.current?.cancel();
+      if (motivationTimeoutRef.current !== null) {
+        window.clearTimeout(motivationTimeoutRef.current);
+      }
     };
   }, []);
 
   useEffect(() => {
     async function setupCamera() {
+      let stream: MediaStream | null = null;
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
+        stream = await navigator.mediaDevices.getUserMedia({
           video: {
             width: { ideal: EGZERSIZ_AYARLARI.performans.kameraGenislik },
             height: { ideal: EGZERSIZ_AYARLARI.performans.kameraYukseklik },
@@ -509,6 +695,8 @@ function LiveExercise({
         startDetection();
       } catch (error) {
         console.error('Kamera başlatılamadı:', error);
+        stream?.getTracks().forEach(track => track.stop());
+        setCameraError('Kamera veya poz algılama başlatılamadı. İzinleri kontrol edip yeniden deneyin.');
       }
     }
 
@@ -522,12 +710,13 @@ function LiveExercise({
         const stream = videoRef.current.srcObject as MediaStream;
         stream.getTracks().forEach(track => track.stop());
       }
+      landmarkerRef.current?.close();
     };
-  }, [exercise, ageIntensity]);
+  }, [ageIntensity, exercise]);
 
   useEffect(() => {
     const interval = setInterval(() => {
-      if (!isPaused) {
+      if (!isPausedRef.current) {
         setElapsed(Math.floor((Date.now() - startTimeRef.current - pausedTimeRef.current) / 1000));
       }
     }, 1000);
@@ -545,7 +734,7 @@ function LiveExercise({
     if (!ctx) return;
 
     const detect = async () => {
-      if (video.readyState >= 2 && !isPaused) {
+      if (video.readyState >= 2 && !isPausedRef.current && !finishedRef.current) {
         canvas.width = video.videoWidth;
         canvas.height = video.videoHeight;
 
@@ -553,14 +742,30 @@ function LiveExercise({
 
         if (results.landmarks && results.landmarks[0]) {
           const landmarks = results.landmarks[0] as NormalizedLandmark[];
-
+          const frameMetrics = calculateFrameMetrics(landmarks, getFrameLandmarkIndices(exercise));
+          const guidance = getFrameGuidance(frameMetrics, framingThresholds, exercise.kameraYonu);
           const isValid = validateLandmarks(
             landmarks,
-            exercise.gerekenNoktalar,
+            getExerciseLandmarkIndices(exercise),
             EGZERSIZ_AYARLARI.performans.minAlgilamaGuveni
           );
 
-          if (isValid && filterRef.current) {
+          if (guidance) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            setFeedback(guidance);
+            if (guidance !== lastSpokenFeedbackRef.current) {
+              lastSpokenFeedbackRef.current = guidance;
+              audioRef.current?.speak(guidance, true);
+            }
+          } else if (!isValid || !filterRef.current) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const cue = 'Hareket için gereken eklemleri tamamen kadraja alın.';
+            setFeedback(cue);
+            if (cue !== lastSpokenFeedbackRef.current) {
+              lastSpokenFeedbackRef.current = cue;
+              audioRef.current?.speak(cue, true);
+            }
+          } else {
             const filtered = filterRef.current.filterLandmarks(landmarks, performance.now());
             const angles = calculateJointAngles(filtered);
 
@@ -568,39 +773,42 @@ function LiveExercise({
               const state = stateMachineRef.current.update(angles, performance.now());
 
               setReps(state.count);
-              setFeedback(state.feedbackMessage);
 
-              // Yeni tekrar tamamlandı
               if (state.count > lastRepCount.current) {
                 lastRepCount.current = state.count;
-                showMotivation();
-                
-                if (audioRef.current && audioEnabled) {
-                  const motivations = [
-                    'Müthiş! Yağlar eriyor!',
-                    'Harika! Devam et!',
-                    'Süpersin! Bir tane daha!',
-                    'Bravo! Mükemmel gidiyorsun!',
-                    'Efsane! Durulamıyorsun!',
-                  ];
-                  const msg = motivations[Math.floor(Math.random() * motivations.length)];
-                  audioRef.current.speak(msg, true);
+                const praise = getRepetitionPraise(state.count, exercise.varsayilanTekrar);
+                setFeedback(praise);
+                showMotivation(praise);
+                if (state.count < exercise.varsayilanTekrar) {
+                  audioRef.current?.speak(praise, true);
                 }
-              }
-
-              if (audioRef.current && audioEnabled) {
-                if (state.formErrors.length > 0) {
-                  audioRef.current.speak(state.formErrors[0]);
+                lastSpokenFeedbackRef.current = praise;
+              } else {
+                const message = state.formErrors[0] ?? state.feedbackMessage ?? 'Hedef pozisyona gel';
+                setFeedback(message);
+                if (message !== lastSpokenFeedbackRef.current) {
+                  lastSpokenFeedbackRef.current = message;
+                  audioRef.current?.speak(message, state.formErrors.length > 0);
                 }
               }
 
               if (state.count >= exercise.varsayilanTekrar) {
-                finishWorkout();
+                finishWorkout(state.count);
                 return;
               }
             }
 
             drawSkeleton(ctx, filtered, canvas.width, canvas.height);
+          }
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          const frameMetrics = calculateFrameMetrics([], getFrameLandmarkIndices(exercise));
+          const cue = getFrameGuidance(frameMetrics, framingThresholds, exercise.kameraYonu) ??
+            'Kadraja gir ve tüm vücudunu göster.';
+          setFeedback(cue);
+          if (cue !== lastSpokenFeedbackRef.current) {
+            lastSpokenFeedbackRef.current = cue;
+            audioRef.current?.speak(cue, true);
           }
         }
       }
@@ -609,7 +817,7 @@ function LiveExercise({
     };
 
     detect();
-  }, [isPaused, exercise, audioEnabled]);
+  }, [exercise]);
 
   const drawSkeleton = (
     ctx: CanvasRenderingContext2D,
@@ -655,43 +863,49 @@ function LiveExercise({
     ctx.restore();
   };
 
-  const showMotivation = () => {
-    const messages = [
-      '🔥 MÜTHIŞ!',
-      '💪 HARIKA!',
-      '⚡ SÜPER!',
-      '🌟 BRAVO!',
-      '🚀 EFSANE!',
-    ];
-    const msg = messages[Math.floor(Math.random() * messages.length)];
-    setMotivationPopup(msg);
-    setTimeout(() => setMotivationPopup(null), 1500);
+  const showMotivation = (message: string) => {
+    if (motivationTimeoutRef.current !== null) {
+      window.clearTimeout(motivationTimeoutRef.current);
+    }
+    setMotivationPopup(message);
+    motivationTimeoutRef.current = window.setTimeout(() => {
+      setMotivationPopup(null);
+      motivationTimeoutRef.current = null;
+    }, 1900);
   };
 
   const togglePause = () => {
     if (isPaused) {
-      pausedTimeRef.current += Date.now() - (pausedTimeRef.current || Date.now());
+      if (pauseStartedAtRef.current !== null) {
+        pausedTimeRef.current += Date.now() - pauseStartedAtRef.current;
+        pauseStartedAtRef.current = null;
+      }
+      isPausedRef.current = false;
       audioRef.current?.resume();
     } else {
-      pausedTimeRef.current = Date.now();
+      pauseStartedAtRef.current = Date.now();
+      isPausedRef.current = true;
       audioRef.current?.pause();
     }
     setIsPaused(!isPaused);
   };
 
-  const finishWorkout = () => {
+  const finishWorkout = (completedRepetitions: number) => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
     if (animationRef.current) {
       cancelAnimationFrame(animationRef.current);
     }
 
+    const endTime = Date.now();
     const session: WorkoutSession = {
       exerciseId: exercise.id,
       exerciseName: exercise.ad,
       targetRepetitions: exercise.varsayilanTekrar,
       startTime: startTimeRef.current,
-      endTime: Date.now(),
-      completedRepetitions: reps,
-      durationMs: Date.now() - startTimeRef.current,
+      endTime,
+      completedRepetitions,
+      durationMs: endTime - startTimeRef.current - pausedTimeRef.current,
       completed: true,
     };
 
@@ -713,17 +927,21 @@ function LiveExercise({
           <canvas ref={canvasRef} className="live-canvas" />
           
           {motivationPopup && (
-            <div className="motivation-popup">
+            <div className="motivation-popup" role="status" aria-live="assertive">
               <span className="motivation-text">{motivationPopup}</span>
               <div className="motivation-burst"></div>
             </div>
           )}
 
           <div className="workout-overlay">
+            <div className="workout-live-title">
+              <h1 id="live-title">{exercise.ad}</h1>
+              <span>{cameraError ?? (isPaused ? 'Duraklatıldı' : `Hedef ${exercise.varsayilanTekrar} tekrar`)}</span>
+            </div>
             <div className="workout-stats-top">
               <div className="stat-bubble">
                 <span className="stat-label">Tekrar</span>
-                <span className="stat-value">{reps}/{exercise.varsayilanTekrar}</span>
+                <span className="stat-value">{reps}<span aria-hidden="true"> / </span>{exercise.varsayilanTekrar}</span>
               </div>
               <div className="stat-bubble">
                 <span className="stat-label">Süre</span>
@@ -732,8 +950,8 @@ function LiveExercise({
             </div>
 
             {feedback && (
-              <div className="feedback-bubble">
-                {feedback}
+              <div className="feedback-bubble" aria-live="polite">
+                {cameraError ?? (isPaused ? 'Duraklatıldı' : feedback)}
               </div>
             )}
           </div>
@@ -746,18 +964,21 @@ function LiveExercise({
             type="button"
             aria-label={isPaused ? 'Devam et' : 'Duraklat'}
           >
-            {isPaused ? '▶️' : '⏸️'}
+            <span aria-hidden="true">{isPaused ? '▶️' : '⏸️'}</span>
+            <span className="control-label">{isPaused ? 'Devam et' : 'Duraklat'}</span>
           </button>
           <button
             className="control-button control-button--audio"
             onClick={() => {
-              setAudioEnabled(!audioEnabled);
-              audioRef.current?.setEnabled(!audioEnabled);
+              const nextEnabled = !audioEnabled;
+              setAudioEnabled(nextEnabled);
+              audioRef.current?.setEnabled(nextEnabled);
             }}
             type="button"
             aria-label={audioEnabled ? 'Sesi kapat' : 'Sesi aç'}
           >
-            {audioEnabled ? '🔊' : '🔇'}
+            <span aria-hidden="true">{audioEnabled ? '🔊' : '🔇'}</span>
+            <span className="control-label">{audioEnabled ? 'Sesi kapat' : 'Sesi aç'}</span>
           </button>
           <button
             className="control-button control-button--cancel"
@@ -765,7 +986,8 @@ function LiveExercise({
             type="button"
             aria-label="İptal"
           >
-            ⏹️
+            <span aria-hidden="true">⏹️</span>
+            <span className="control-label">İptal</span>
           </button>
         </div>
       </div>
@@ -804,6 +1026,7 @@ function WorkoutCompletion({
           <span className="summary-value">{Math.floor(session.durationMs / 1000)} saniye</span>
         </div>
       </div>
+      <p className="workout-finish-quote">“You came, you saw, you do your sport!”</p>
       <button className="primary-button" onClick={onReturn} type="button">
         Ana ekrana dön
       </button>

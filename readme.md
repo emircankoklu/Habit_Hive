@@ -14,10 +14,15 @@ HabitHive; adım, su ve öğün takibini arı kovanından ilham alan sosyal öze
 - En fazla 15 üyeli kovanlar; sunucuda doğrulanan seri eşiği, davet kodu ve ortak bal göstergesi
 - Kovan üyelerine özel gerçek zamanlı sohbet; 500 karakter sınırı ve en fazla 5 MB fotoğraf
 - Profil sekmesinde e-posta/şifreyle giriş, tema seçimi, kullanıcıya özel profil fotoğrafı ve sayaçların dokunuş başına artış ayarları
+- MediaPipe ile cihazda çalışan egzersiz kamerası; sesli kadraj yönlendirmesi, hareket döngüsü sayacı, tekrar kutlamaları ve egzersize özel vücut haritası
 - Android'de ayrı ve isteğe bağlı onayla cihazın günlük toplam ekran süresini okuma; yalnızca toplam dakika, en fazla 23 saat, kullanıcının Firestore hesabına eşitlenir
 - Adım, su ve öğün kartlarında animasyonlu arı maskotu ve özel sayaç görselleri
 - Fotoğraf yüklemeden önce istemcide küçültme; sohbet görselleri en fazla 1.280 px, avatarlar 512 px
 - Açık/koyu tema, büyük dokunma alanları, animasyonlar ve ana ekrana eklenebilir PWA
+
+### Canlı egzersiz ekranı
+
+Poz algılama MediaPipe ile cihazda çalışır; kamera görüntüsü kaydedilmez veya sunucuya gönderilmez. Sayaç, egzersiz için tanımlı hedef poza girilip gereken süre tutulduktan ve başlangıç duruşuna dönüldükten sonra ilerler; eklem geometrisi, koordinat yumuşatma ve kadraj ölçümleri ayrı regresyon testleriyle doğrulanır. Telefon uzaktayken ekrandaki büyük Türkçe yönlendirmeler ve isteğe bağlı konuşma; kişiyi kadraja alma, kameraya yaklaşma/uzaklaşma ve sağa/sola yerleşme için ipucu verir. Egzersiz kartındaki **Hareket hakkında** düğmesi çalışan bölgeleri sade bir yerel SVG vücut haritası ve kısa açıklamayla gösterir. Beta etiketli hareketlerde kamera hedefleri deneysel kalabilir; tekrar sayımı cihaz, açı ve görünür landmark kalitesine bağlıdır.
 
 ## Proje yapısı
 

@@ -344,7 +344,8 @@
           "tutmaSuresiMs": 2000,
           "hedefler": [
             { "olcum": "govdeEgimi", "min": 0, "max": 12 },
-            { "olcum": "omuzSeviyeFarki", "min": 0, "max": 0.12 }
+            { "olcum": "omuzSeviyeFarki", "min": 0, "max": 0.12 },
+            { "olcum": "omuzKulakMesafesi", "min": 0, "max": 0.5 }
           ]
         }
       ],

@@ -40,6 +40,7 @@ export interface JointAngles {
   sagDiz: number;
   govdeEgimi: number;
   omuzSeviyeFarki: number;
+  omuzKulakMesafesi: number;
   kollarArasiMesafeOrani: number;
   dizKalcaOrani: number;
 }
@@ -55,7 +56,9 @@ class OneEuroFilter {
   private minCutoff: number;
   private beta: number;
   private dCutoff: number;
-  private lastX: number;
+  private lastValue: number;
+  private lastFilteredValue: number;
+  private lastFilteredDerivative: number;
   private lastTime: number;
   private initialized: boolean;
 
@@ -63,57 +66,59 @@ class OneEuroFilter {
     this.minCutoff = minCutoff;
     this.beta = beta;
     this.dCutoff = dCutoff;
-    this.lastX = 0;
+    this.lastValue = 0;
+    this.lastFilteredValue = 0;
+    this.lastFilteredDerivative = 0;
     this.lastTime = 0;
     this.initialized = false;
   }
 
-  filter(x: number, timestamp: number): number {
+  filter(value: number, timestamp: number): number {
     if (!this.initialized) {
-      this.lastX = x;
+      this.lastValue = value;
+      this.lastFilteredValue = value;
       this.lastTime = timestamp;
       this.initialized = true;
-      return x;
+      return value;
     }
 
-    const dx = x - this.lastX;
-    const dt = timestamp - this.lastTime;
+    const dt = (timestamp - this.lastTime) / 1000;
 
     if (dt <= 0) {
-      return this.lastX;
+      return this.lastFilteredValue;
     }
 
-    const ed = Math.abs(dx) / dt;
-    const alpha = this.smoothingFactor(ed, this.minCutoff, this.beta, this.dCutoff);
-    const filteredX = alpha * x + (1 - alpha) * this.lastX;
+    const derivative = (value - this.lastValue) / dt;
+    const derivativeAlpha = this.smoothingFactor(dt, this.dCutoff);
+    this.lastFilteredDerivative =
+      derivativeAlpha * derivative + (1 - derivativeAlpha) * this.lastFilteredDerivative;
+    const cutoff = this.minCutoff + this.beta * Math.abs(this.lastFilteredDerivative);
+    const alpha = this.smoothingFactor(dt, cutoff);
+    const filteredValue = alpha * value + (1 - alpha) * this.lastFilteredValue;
 
-    this.lastX = filteredX;
+    this.lastValue = value;
+    this.lastFilteredValue = filteredValue;
     this.lastTime = timestamp;
 
-    return filteredX;
+    return filteredValue;
   }
 
-  private smoothingFactor(ed: number, minCutoff: number, beta: number, dCutoff: number): number {
-    const alpha1 = this.smoothingFactorAlpha(ed, minCutoff);
-    const alpha2 = this.smoothingFactorAlpha(ed, dCutoff);
-    return alpha1 + beta * (alpha2 - alpha1);
-  }
-
-  private smoothingFactorAlpha(ed: number, cutoff: number): number {
-    const te = 1.0 / Math.max(ed, 0.0001);
-    const a = te * cutoff;
-    return a / (a + 1);
+  private smoothingFactor(dt: number, cutoff: number): number {
+    const tau = 1 / (2 * Math.PI * cutoff);
+    return 1 / (1 + tau / dt);
   }
 
   reset(): void {
     this.initialized = false;
-    this.lastX = 0;
+    this.lastValue = 0;
+    this.lastFilteredValue = 0;
+    this.lastFilteredDerivative = 0;
     this.lastTime = 0;
   }
 }
 
 export class PoseFilter {
-  private filters: Map<number, OneEuroFilter>;
+  private filters: Map<number, { x: OneEuroFilter; y: OneEuroFilter; z?: OneEuroFilter }>;
   private minCutoff: number;
   private beta: number;
   private dCutoff: number;
@@ -130,16 +135,22 @@ export class PoseFilter {
 
     for (let i = 0; i < landmarks.length; i++) {
       const landmark = landmarks[i];
-      let filter = this.filters.get(i);
+      let filters = this.filters.get(i);
 
-      if (!filter) {
-        filter = new OneEuroFilter(this.minCutoff, this.beta, this.dCutoff);
-        this.filters.set(i, filter);
+      if (!filters) {
+        filters = {
+          x: new OneEuroFilter(this.minCutoff, this.beta, this.dCutoff),
+          y: new OneEuroFilter(this.minCutoff, this.beta, this.dCutoff),
+        };
+        this.filters.set(i, filters);
       }
 
-      const x = filter.filter(landmark.x, timestamp);
-      const y = filter.filter(landmark.y, timestamp);
-      const z = landmark.z !== undefined ? filter.filter(landmark.z, timestamp) : undefined;
+      const x = filters.x.filter(landmark.x, timestamp);
+      const y = filters.y.filter(landmark.y, timestamp);
+      if (landmark.z !== undefined && !filters.z) {
+        filters.z = new OneEuroFilter(this.minCutoff, this.beta, this.dCutoff);
+      }
+      const z = landmark.z !== undefined ? filters.z?.filter(landmark.z, timestamp) : undefined;
 
       filtered.push({ x, y, z });
     }
@@ -166,28 +177,39 @@ export function calculateAngle(a: Landmark, b: Landmark, c: Landmark): number {
 export function calculateJointAngles(landmarks: FilteredLandmark[]): JointAngles {
   const get = (idx: number): Landmark => landmarks[idx] || { x: 0, y: 0 };
 
-  const solOmuz = calculateAngle(get(11), get(13), get(15));
-  const sagOmuz = calculateAngle(get(12), get(14), get(16));
-  const solDirsek = calculateAngle(get(13), get(11), get(15));
-  const sagDirsek = calculateAngle(get(14), get(12), get(16));
-  const solKalca = calculateAngle(get(23), get(25), get(27));
-  const sagKalca = calculateAngle(get(24), get(26), get(28));
-  const solDiz = calculateAngle(get(25), get(23), get(27));
-  const sagDiz = calculateAngle(get(26), get(24), get(28));
+  const solOmuz = calculateAngle(get(23), get(11), get(13));
+  const sagOmuz = calculateAngle(get(24), get(12), get(14));
+  const solDirsek = calculateAngle(get(11), get(13), get(15));
+  const sagDirsek = calculateAngle(get(12), get(14), get(16));
+  const solKalca = calculateAngle(get(11), get(23), get(25));
+  const sagKalca = calculateAngle(get(12), get(24), get(26));
+  const solDiz = calculateAngle(get(23), get(25), get(27));
+  const sagDiz = calculateAngle(get(24), get(26), get(28));
 
   const midHip = { x: (get(23).x + get(24).x) / 2, y: (get(23).y + get(24).y) / 2 };
   const midShoulder = { x: (get(11).x + get(12).x) / 2, y: (get(11).y + get(12).y) / 2 };
-  const govdeEgimi = calculateAngle(midHip, midShoulder, { x: midShoulder.x, y: midShoulder.y - 0.1 });
+  const govdeEgimi = 180 - calculateAngle(midHip, midShoulder, { x: midShoulder.x, y: midShoulder.y - 0.1 });
 
   const omuzSeviyeFarki = Math.abs(get(11).y - get(12).y);
+  const midEar = { x: (get(7).x + get(8).x) / 2, y: (get(7).y + get(8).y) / 2 };
+  const torsoLength = Math.hypot(midHip.x - midShoulder.x, midHip.y - midShoulder.y);
+  const omuzKulakMesafesi = torsoLength > 0
+    ? Math.hypot(midEar.x - midShoulder.x, midEar.y - midShoulder.y) / torsoLength
+    : 0;
 
   const shoulderWidth = Math.sqrt(Math.pow(get(11).x - get(12).x, 2) + Math.pow(get(11).y - get(12).y, 2));
   const leftWristToRightWrist = Math.sqrt(Math.pow(get(15).x - get(16).x, 2) + Math.pow(get(15).y - get(16).y, 2));
   const kollarArasiMesafeOrani = shoulderWidth > 0 ? leftWristToRightWrist / shoulderWidth : 0;
 
-  const hipToKneeLeft = Math.sqrt(Math.pow(get(23).x - get(25).x, 2) + Math.pow(get(23).y - get(25).y, 2));
-  const kneeToAnkleLeft = Math.sqrt(Math.pow(get(25).x - get(27).x, 2) + Math.pow(get(25).y - get(27).y, 2));
-  const dizKalcaOrani = hipToKneeLeft > 0 ? kneeToAnkleLeft / hipToKneeLeft : 0;
+  const leftHipToKnee = Math.hypot(get(23).x - get(25).x, get(23).y - get(25).y);
+  const rightHipToKnee = Math.hypot(get(24).x - get(26).x, get(24).y - get(26).y);
+  const leftKneeHeightRatio = leftHipToKnee > 0
+    ? Math.abs(get(23).y - get(25).y) / leftHipToKnee
+    : 1;
+  const rightKneeHeightRatio = rightHipToKnee > 0
+    ? Math.abs(get(24).y - get(26).y) / rightHipToKnee
+    : 1;
+  const dizKalcaOrani = Math.min(leftKneeHeightRatio, rightKneeHeightRatio);
 
   return {
     solOmuz,
@@ -200,26 +222,30 @@ export function calculateJointAngles(landmarks: FilteredLandmark[]): JointAngles
     sagDiz,
     govdeEgimi,
     omuzSeviyeFarki,
+    omuzKulakMesafesi,
     kollarArasiMesafeOrani,
     dizKalcaOrani,
   };
 }
 
-export function calculateFrameMetrics(landmarks: NormalizedLandmark[]): FrameMetrics {
-  const requiredLandmarks = [11, 12, 23, 24, 25, 26, 27, 28];
+export function calculateFrameMetrics(
+  landmarks: NormalizedLandmark[],
+  requiredLandmarks: number[] = [11, 12, 23, 24, 25, 26, 27, 28]
+): FrameMetrics {
   const visibleLandmarks = requiredLandmarks.filter(idx => {
     const lm = landmarks[idx];
     return lm && (lm.visibility ?? 0) > 0.5;
   });
 
-  const bodyVisibility = visibleLandmarks.length / requiredLandmarks.length;
+  const bodyVisibility = requiredLandmarks.length === 0 ? 0 : visibleLandmarks.length / requiredLandmarks.length;
+  const visiblePoints = visibleLandmarks.map(idx => landmarks[idx]);
 
-  const minY = Math.min(...requiredLandmarks.map(idx => landmarks[idx]?.y ?? 1));
-  const maxY = Math.max(...requiredLandmarks.map(idx => landmarks[idx]?.y ?? 0));
+  const minY = visiblePoints.length > 0 ? Math.min(...visiblePoints.map(point => point.y)) : 0;
+  const maxY = visiblePoints.length > 0 ? Math.max(...visiblePoints.map(point => point.y)) : 0;
   const bodyRatio = maxY - minY;
 
-  const minX = Math.min(...requiredLandmarks.map(idx => landmarks[idx]?.x ?? 1));
-  const maxX = Math.max(...requiredLandmarks.map(idx => landmarks[idx]?.x ?? 0));
+  const minX = visiblePoints.length > 0 ? Math.min(...visiblePoints.map(point => point.x)) : 0;
+  const maxX = visiblePoints.length > 0 ? Math.max(...visiblePoints.map(point => point.x)) : 1;
   const centerX = (minX + maxX) / 2;
   const centerY = (minY + maxY) / 2;
 
@@ -227,9 +253,15 @@ export function calculateFrameMetrics(landmarks: NormalizedLandmark[]): FrameMet
 
   const brightness = 128;
 
-  const shoulderWidth = Math.abs(landmarks[11]?.x - landmarks[12]?.x) ?? 0;
-  const hipWidth = Math.abs(landmarks[23]?.x - landmarks[24]?.x) ?? 0;
-  const isSideView = shoulderWidth < 0.15 && hipWidth < 0.15;
+  const shoulderWidth = landmarks[11] && landmarks[12]
+    ? Math.abs(landmarks[11].x - landmarks[12].x)
+    : 1;
+  const hipWidth = landmarks[23] && landmarks[24]
+    ? Math.abs(landmarks[23].x - landmarks[24].x)
+    : 1;
+  const isSideView = bodyRatio > 0 &&
+    shoulderWidth / bodyRatio < 0.15 &&
+    hipWidth / bodyRatio < 0.15;
 
   return {
     bodyVisibility,
@@ -241,6 +273,42 @@ export function calculateFrameMetrics(landmarks: NormalizedLandmark[]): FrameMet
     isStable: false,
     isSideView,
   };
+}
+
+export function getFrameGuidance(
+  metrics: FrameMetrics,
+  thresholds: {
+    minVisibility: number;
+    minBodyRatio: number;
+    maxBodyRatio: number;
+    minHorizontalMargin: number;
+    minCenterX: number;
+    maxCenterX: number;
+  },
+  expectedView: 'on' | 'yan'
+): string | null {
+  if (metrics.bodyVisibility < thresholds.minVisibility) {
+    return 'Hareket için gereken noktaları tamamen kadraja alın.';
+  }
+  if (expectedView === 'yan' && !metrics.isSideView) {
+    return 'Kameraya yan dönün.';
+  }
+  if (expectedView === 'on' && metrics.isSideView) {
+    return 'Kameraya yüzünüzü dönün.';
+  }
+  if (metrics.bodyRatio < thresholds.minBodyRatio) {
+    return 'Kameraya biraz yaklaşın.';
+  }
+  if (metrics.bodyRatio > thresholds.maxBodyRatio || metrics.horizontalMargin < thresholds.minHorizontalMargin) {
+    return 'Kameradan biraz uzaklaşın; vücudunuz kadraja sığsın.';
+  }
+  if (metrics.centerX < thresholds.minCenterX) {
+    return 'Ekranda sağa doğru bir adım atın.';
+  }
+  if (metrics.centerX > thresholds.maxCenterX) {
+    return 'Ekranda sola doğru bir adım atın.';
+  }
+  return null;
 }
 
 export function validateLandmarks(landmarks: NormalizedLandmark[], requiredIndices: number[], minConfidence: number): boolean {

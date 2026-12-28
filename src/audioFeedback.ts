@@ -65,11 +65,11 @@ export class AudioFeedback {
 
   speakPraise(): void {
     const praises = [
-      'Harika, devam et!',
-      'Mükemmel!',
+      'Mükemmel gidiyorsun!',
       'Güzel gidiyorsun!',
-      'Aynen böyle!',
+      'Aynen böyle, devam!',
       'Süpersin!',
+      'Harika, devam et!',
     ];
     const message = praises[Math.floor(Math.random() * praises.length)];
     this.speak(message);
@@ -105,7 +105,7 @@ export class AudioFeedback {
   }
 
   speakWorkoutComplete(): void {
-    this.speak('Tebrikler! Antrenmanı başarıyla tamamladın!', true);
+    this.speak('You came, you saw, you do your sport!', true);
   }
 
   speakMovementNotFound(): void {

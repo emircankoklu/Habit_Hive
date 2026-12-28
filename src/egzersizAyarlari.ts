@@ -9,6 +9,7 @@ export type AciTuru =
   | 'sagDiz'
   | 'govdeEgimi'
   | 'omuzSeviyeFarki'
+  | 'omuzKulakMesafesi'
   | 'kollarArasiMesafeOrani'
   | 'dizKalcaOrani';
 
@@ -126,7 +127,7 @@ export const EGZERSIZ_AYARLARI: EgzersizAyarYapilandirmasi = {
     yetiskin: {
       tekrarCarpani: 1.0,
       tutmaCarpani: 1.0,
-      aciToleransi: 0,
+      aciToleransi: 5,
       etiket: 'Standart Tempo',
     },
     ileriYas: {
