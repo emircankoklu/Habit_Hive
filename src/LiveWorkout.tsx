@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useCallback } from 'react';
 import { PoseLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import {
   PoseFilter,
@@ -20,6 +20,10 @@ import { AudioFeedback } from './audioFeedback';
 import { EGZERSIZ_AYARLARI, yasIcinYogunlukAl } from './egzersizAyarlari';
 import { getExerciseInfo, type ExerciseBodyRegion } from './exerciseInfo';
 import exercisesData from './data/alistirmalar.json';
+
+const Exercise3DHuman = lazy(() =>
+  import('./Exercise3DHuman').then((module) => ({ default: module.Exercise3DHuman }))
+);
 
 type WorkoutScreen = 'category-selection' | 'exercise-selection' | 'camera-permission' | 'positioning' | 'live' | 'completion';
 
@@ -76,47 +80,6 @@ function WorkoutCategorySelection({ onSelect }: { onSelect: (categoryId: string)
         ))}
       </div>
     </section>
-  );
-}
-
-function ExerciseBodyMap({ regions }: { regions: ExerciseBodyRegion[] }) {
-  const isHighlighted = (region: ExerciseBodyRegion) => regions.includes(region);
-
-  return (
-    <svg
-      className="exercise-body-map"
-      viewBox="0 0 120 150"
-      role="img"
-      aria-labelledby="exercise-map-title"
-    >
-      <title id="exercise-map-title">Bu egzersizde kullanılan vücut bölgeleri</title>
-      <circle className="exercise-body-map__head" cx="60" cy="16" r="10" />
-      <path
-        className={`exercise-body-map__region${isHighlighted('neck') ? ' is-active' : ''}`}
-        d="M56 27 L64 27 L65 37 L55 37 Z"
-      />
-      <path
-        className={`exercise-body-map__region${isHighlighted('chest') || isHighlighted('upper-back') || isHighlighted('core') ? ' is-active' : ''}`}
-        d="M47 36 Q60 31 73 36 L79 68 Q60 77 41 68 Z"
-      />
-      <path
-        className={`exercise-body-map__region exercise-body-map__region--limbs${isHighlighted('shoulders') || isHighlighted('arms') ? ' is-active' : ''}`}
-        d="M46 37 L36 41 L27 63 L33 66 L44 50 M74 37 L84 41 L93 63 L87 66 L76 50"
-      />
-      <path
-        className={`exercise-body-map__region${isHighlighted('hips') ? ' is-active' : ''}`}
-        d="M42 67 Q60 72 78 67 L76 82 Q60 88 44 82 Z"
-      />
-      <path
-        className={`exercise-body-map__region${isHighlighted('thighs') ? ' is-active' : ''}`}
-        d="M46 82 L59 85 L56 112 L48 112 Z M61 85 L74 82 L72 112 L64 112 Z"
-      />
-      <path
-        className={`exercise-body-map__region${isHighlighted('calves') ? ' is-active' : ''}`}
-        d="M48 112 L56 112 L54 139 L47 139 Z M64 112 L72 112 L74 139 L67 139 Z"
-      />
-      <path className="exercise-body-map__outline" d="M47 37 L42 68 L45 82 L48 112 L47 139 M73 37 L78 68 L75 82 L72 112 L74 139" />
-    </svg>
   );
 }
 
@@ -179,7 +142,9 @@ function ExerciseInfoDialog({
           </button>
         </div>
         <div className="exercise-info-dialog__content">
-          <ExerciseBodyMap regions={info.regions} />
+          <Suspense fallback={<div className="exercise-3d-human__loading">3D model yükleniyor…</div>}>
+            <Exercise3DHuman regions={info.regions} />
+          </Suspense>
           <div className="exercise-info-details">
             <h3>Çalışan bölgeler</h3>
             <ul className="exercise-info-regions">
@@ -189,6 +154,12 @@ function ExerciseInfoDialog({
             <p>{info.purpose}</p>
           </div>
         </div>
+        <p className="exercise-info-attribution">
+          3D insan modeli: CesiumMan — © Cesium,{' '}
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+            CC BY 4.0
+          </a>.
+        </p>
         <p className="exercise-info-note">
           Genel egzersiz bilgilendirmesidir; tıbbi tavsiye değildir. Rahatsızlık hissedersen hareketi bırak.
         </p>
