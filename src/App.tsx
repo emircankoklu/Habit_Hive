@@ -91,6 +91,11 @@ import {
   saveGeminiKeys,
 } from './geminiService';
 import { logWorkoutSession } from './workoutSession';
+import {
+  HabitHiveLogo,
+  type LogoPulseEvent,
+  type LogoPulseTarget,
+} from './HabitHiveLogo';
 
 const WeekTwo = lazy(() => import('./WeekTwo'));
 const HoneyTwin = lazy(() => import('./HoneyTwin'));
@@ -1451,6 +1456,7 @@ function App() {
   const [avatarError, setAvatarError] = useState('');
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [notice, setNotice] = useState('');
+  const [logoPulse, setLogoPulse] = useState<LogoPulseEvent | null>(null);
   const [, setGeminiRefreshTick] = useState(0);
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = window.localStorage.getItem('habithive-theme');
@@ -1837,12 +1843,19 @@ function App() {
     return () => window.clearTimeout(timeout);
   }, [notice]);
 
+  function triggerLogoPulse(target: LogoPulseTarget) {
+    setLogoPulse((curr) => ({ target, nonce: (curr?.nonce ?? 0) + 1 }));
+  }
+
   function changeValue(key: CounterKey, direction: 1 | -1) {
     const amount = counterSettings[key] * direction;
     setTodayData((current) => ({
       ...current,
       [key]: Math.min(MAX_DAILY_VALUES[key], Math.max(0, current[key] + amount)),
     }));
+    if (direction > 0) {
+      triggerLogoPulse(key === 'su' ? 'water' : key === 'ogun' ? 'food' : 'steps');
+    }
   }
 
   function updateCounterSetting(key: CounterKey, value: number) {
@@ -1933,6 +1946,7 @@ function App() {
       yemekler: [...nutritionLog.yemekler, entry],
     };
     persistNutritionLog(nextLog);
+    triggerLogoPulse('food');
     setNotice(`${entry.ad} (${entry.kalori} kcal) eklendi.`);
   }
 
@@ -1948,6 +1962,7 @@ function App() {
       ...nutritionLog,
       egzersizler: [...nutritionLog.egzersizler, entry],
     });
+    triggerLogoPulse('workout');
     setNotice(`${entry.ad} (−${entry.yakilanKcal} kcal) eklendi.`);
   }
 
@@ -2069,6 +2084,7 @@ function App() {
           durum: 'hazir',
         });
         setNewBadges(cloudResult.yeniRozetler);
+        triggerLogoPulse('score');
         setNotice(
           cloudResult.yeniRozetler.length > 0
             ? `Günün kaydedildi! Yeni rozet: ${cloudResult.yeniRozetler.join(', ')} 🎉`
@@ -2081,6 +2097,7 @@ function App() {
         );
         setTodayPlan(sparkPlan);
         setNewBadges([]);
+        triggerLogoPulse('score');
         if (richSummary) {
           setSummaryModal(richSummary);
         }
@@ -2278,7 +2295,7 @@ function App() {
   if (!authReady && !authError) {
     return (
       <main className="loading-screen">
-        <img src="/icons/hive.svg" alt="" />
+        <HabitHiveLogo size="lg" animateIntro alt="HabitHive yükleniyor" />
         <p>Kovanın hazırlanıyor…</p>
       </main>
     );
@@ -2290,8 +2307,9 @@ function App() {
         <a className="brand" href="#" onClick={(event) => {
           event.preventDefault();
           setActiveTab('today');
+          triggerLogoPulse('score');
         }}>
-          <img src="/icons/hive.svg" alt="" />
+          <HabitHiveLogo size="sm" animateIntro={false} pulseEvent={logoPulse} alt="" />
           <span>Habit<span className="brand-accent">Hive</span></span>
         </a>
         <div className="topbar-actions">
@@ -2344,8 +2362,7 @@ function App() {
               </div>
               <div className="welcome-art" aria-hidden="true">
                 <span className="sun-orbit" />
-                <span className="welcome-bee">🐝</span>
-                <span className="welcome-flower">✿</span>
+                <HabitHiveLogo size="md" animateIntro pulseEvent={logoPulse} alt="" />
               </div>
             </section>
 
@@ -2361,24 +2378,34 @@ function App() {
               onAddExercise={handleAddExerciseEntry}
               onRemoveExercise={handleRemoveExerciseEntry}
               onChangeSteps={(dir) => changeValue('adim', dir)}
-              onSetWater={(glasses) =>
+              onSetWater={(glasses) => {
+                const nextGlasses = Math.min(MAX_DAILY_VALUES.su, Math.max(0, glasses));
+                if (nextGlasses > todayData.su) {
+                  triggerLogoPulse('water');
+                }
                 setTodayData((curr) => ({
                   ...curr,
-                  su: Math.min(MAX_DAILY_VALUES.su, Math.max(0, glasses)),
-                }))
-              }
-              onChangeVeggie={(delta) =>
+                  su: nextGlasses,
+                }));
+              }}
+              onChangeVeggie={(delta) => {
+                if (delta > 0) {
+                  triggerLogoPulse('food');
+                }
                 persistNutritionLog({
                   ...nutritionLog,
                   sebzePorsiyon: Math.min(20, Math.max(0, nutritionLog.sebzePorsiyon + delta)),
-                })
-              }
-              onChangeFruit={(delta) =>
+                });
+              }}
+              onChangeFruit={(delta) => {
+                if (delta > 0) {
+                  triggerLogoPulse('food');
+                }
                 persistNutritionLog({
                   ...nutritionLog,
                   meyvePorsiyon: Math.min(20, Math.max(0, nutritionLog.meyvePorsiyon + delta)),
-                })
-              }
+                });
+              }}
               onUpdateWeight={(kg) => {
                 persistNutritionLog({ ...nutritionLog, kiloKg: kg });
                 if (bodyProfile) {
@@ -2554,7 +2581,10 @@ function App() {
               nutrition={nutritionLog}
               streakDays={currentStreak}
               db={db}
-              onNotice={setNotice}
+              onNotice={(message) => {
+                triggerLogoPulse('hive');
+                setNotice(message);
+              }}
               onSwitchMode={(nextMode) => setActiveTab(nextMode)}
             />
           ) : (
@@ -2567,7 +2597,10 @@ function App() {
                 db={db}
                 storage={storage}
                 previewMode={previewMode}
-                onNotice={setNotice}
+                onNotice={(message) => {
+                  triggerLogoPulse('hive');
+                  setNotice(message);
+                }}
                 onOpenHive={() => setActiveTab('hive')}
               />
             </Suspense>
@@ -2577,6 +2610,7 @@ function App() {
             <LiveWorkoutCenter
               userAge={profile?.yas ?? null}
               onSessionComplete={async (session) => {
+                triggerLogoPulse('workout');
                 if (user && db) {
                   try {
                     await logWorkoutSession(db, user.uid, session);
@@ -2661,6 +2695,7 @@ function App() {
           onSelectMeal={(meal) => setFoodLogger({ open: true, meal, tab: 'ai' })}
           onOpenBarcode={() => setFoodLogger({ open: true, meal: 'atistirmalik', tab: 'barcode' })}
           onQuickWater={() => {
+            triggerLogoPulse('water');
             setTodayData((curr) => ({
               ...curr,
               su: Math.min(MAX_DAILY_VALUES.su, curr.su + 1),

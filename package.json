@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "npm run build:functions && npm run typecheck && vite build",
     "preview": "vite preview",
-    "android:assets": "capacitor-assets generate --android --assetPath assets --iconBackgroundColor \"#087f72\" --splashBackgroundColor \"#effbf8\"",
+    "android:assets": "capacitor-assets generate --android --assetPath assets --iconBackgroundColor \"#101d19\" --iconBackgroundColorDark \"#101d19\" --splashBackgroundColor \"#f7f6f0\" --splashBackgroundColorDark \"#101d19\"",
     "android:apk": "npm run build && cap sync android && cd android && gradlew.bat assembleDebug",
     "typecheck": "tsc -b",
     "build:functions": "npm --prefix functions run build",

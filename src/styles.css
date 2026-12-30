@@ -18,6 +18,13 @@
   --teal-soft: #e2f8ec;
   --yellow: #f5b938;
   --yellow-soft: #fff4d4;
+  --gold: #d49b24;
+  --gold-bright: #f2c44d;
+  --gold-accent: #c48814;
+  --gold-border: rgba(212, 155, 36, 0.56);
+  --gold-border-strong: rgba(196, 136, 20, 0.8);
+  --gold-hr: rgba(212, 155, 36, 0.45);
+  --gold-shadow: 0 14px 36px rgba(176, 126, 24, 0.11);
   --carbs: #f59e0b;
   --protein: #ec4899;
   --fat: #8b5cf6;
@@ -40,6 +47,13 @@
   --teal-soft: #1c4432;
   --yellow: #f5c451;
   --yellow-soft: #463c1f;
+  --gold: #f2c44d;
+  --gold-bright: #ffe082;
+  --gold-accent: #f2c44d;
+  --gold-border: rgba(242, 196, 77, 0.48);
+  --gold-border-strong: rgba(242, 196, 77, 0.78);
+  --gold-hr: rgba(242, 196, 77, 0.42);
+  --gold-shadow: 0 18px 48px rgba(0, 0, 0, 0.3);
   --carbs: #fbbf24;
   --protein: #f472b6;
   --fat: #a78bfa;
@@ -130,7 +144,7 @@ button:disabled {
 }
 
 .brand-accent {
-  color: var(--teal);
+  color: var(--gold-accent);
 }
 
 .topbar-actions {
@@ -277,9 +291,9 @@ button:disabled {
 
 .sun-orbit {
   position: absolute;
-  width: 130px;
-  height: 130px;
-  border: 1px dashed rgba(216, 163, 46, 0.5);
+  width: 158px;
+  height: 158px;
+  border: 1px dashed rgba(216, 163, 46, 0.56);
   border-radius: 50%;
   animation: orbit 28s linear infinite;
 }
@@ -1483,20 +1497,19 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  background: var(--page);
+  gap: 18px;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(212, 155, 36, 0.14), transparent 26rem),
+    var(--page);
   color: var(--muted);
   font-weight: 700;
 }
 
-.loading-screen img {
-  width: 62px;
-  height: 62px;
-  animation: float 2.5s ease-in-out infinite;
-}
-
 .loading-screen p {
   margin: 0;
+  color: var(--gold-accent);
+  font-size: 0.96rem;
+  letter-spacing: 0.01em;
 }
 
 @keyframes float {
@@ -5699,5 +5712,426 @@ button:disabled {
   .motivation-burst,
   .feedback-bubble {
     animation: none;
+  }
+}
+
+
+/* === HabitHive Embroidered Patch Logo & Gold Frame Theme === */
+
+hr {
+  height: 1px;
+  margin: 18px 0;
+  border: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--gold-border-strong) 18%,
+    var(--gold-bright) 50%,
+    var(--gold-border-strong) 82%,
+    transparent
+  );
+}
+
+.topbar {
+  border-bottom: 1px solid var(--gold-hr);
+}
+
+.streak-pill {
+  border: 1px solid var(--gold-border);
+}
+
+.top-avatar-button {
+  border: 1.5px solid var(--gold-border);
+}
+
+.welcome-panel {
+  border: 1.5px solid var(--gold-border-strong);
+  box-shadow:
+    var(--gold-shadow),
+    inset 0 0 0 1px rgba(255, 229, 143, 0.25);
+}
+
+:root[data-theme='dark'] .welcome-panel {
+  border-color: var(--gold-border-strong);
+  box-shadow:
+    var(--gold-shadow),
+    inset 0 0 0 1px rgba(242, 196, 77, 0.14);
+}
+
+.daily-score-card,
+.screen-time-card,
+.progress-card,
+.streak-card,
+.calorie-hero-card,
+.macro-card,
+.meal-card,
+.tracker-card,
+.profile-card,
+.what-if-card,
+.tomorrow-card,
+.badge-card,
+.hive-detail-card,
+.chat-card,
+.feature-form,
+.category-card,
+.exercise-card,
+.workout-hero,
+.workout-live-header,
+.workout-completion,
+.registration-dialog,
+.food-logger-dialog,
+.celebration-modal {
+  border: 1.5px solid var(--gold-border);
+}
+
+.progress-card:hover,
+.exercise-card:hover,
+.category-card:hover {
+  border-color: var(--gold-border-strong);
+}
+
+.ai-promo-strip,
+.save-row {
+  border: 1px solid var(--gold-border);
+}
+
+.bottom-nav,
+.bottom-nav--lifesum {
+  border: 1.5px solid var(--gold-border);
+}
+
+.bottom-nav {
+  border-bottom: 0;
+}
+
+.nav-fab {
+  border: 2px solid rgba(255, 229, 143, 0.72);
+}
+
+.progress-controls,
+.plan-item,
+.chat-composer,
+.meal-card__quick-links {
+  border-top: 1px solid var(--gold-hr);
+}
+
+.meal-card__quick-links {
+  padding-top: 10px;
+}
+
+.hive-detail-heading,
+.chat-heading,
+.food-logger-dialog__head {
+  border-bottom: 1px solid var(--gold-hr);
+}
+
+.food-logger-dialog__head {
+  padding-bottom: 10px;
+}
+
+/* Choreographed Logo Component */
+.hh-logo {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.hh-logo--sm {
+  width: 40px;
+  height: 40px;
+}
+
+.hh-logo--md {
+  z-index: 1;
+  width: 132px;
+  height: 132px;
+}
+
+.hh-logo--lg {
+  width: 176px;
+  height: 176px;
+}
+
+.hh-logo__patch {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  filter: drop-shadow(0 12px 24px rgba(17, 24, 21, 0.24));
+}
+
+.hh-logo--sm .hh-logo__patch {
+  filter: drop-shadow(0 3px 8px rgba(17, 24, 21, 0.18));
+}
+
+.hh-logo__img,
+.hh-logo__overlay {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hh-logo__overlay {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* 0.0 - 0.25s: Patch scale 0.97 -> 1.0 & outer ring specular sweep */
+.hh-logo.is-intro .hh-logo__patch {
+  animation: hh-patch-scale 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hh-outer-sweep {
+  transform-origin: 512px 512px;
+  opacity: 0;
+  animation: hh-ring-sweep 250ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+/* 0.25 - 0.60s: Bee antennae counter-phase wiggle & pollen glint */
+.hh-antenna-cover {
+  opacity: 0;
+  animation: hh-cover-window 350ms ease 250ms both;
+}
+
+.hh-antenna--left {
+  transform-origin: 430px 412px;
+  animation: hh-antenna-left 350ms ease-in-out 250ms both;
+}
+
+.hh-antenna--right {
+  transform-origin: 588px 416px;
+  animation: hh-antenna-right 350ms ease-in-out 250ms both;
+}
+
+.hh-pollen-dot {
+  fill: #ffe680;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hh-pollen-glint 180ms ease-out both;
+}
+
+/* 0.60 - 1.05s: Side honeycomb cells 35% -> 100% sequential reveal */
+.hh-hex-veil {
+  fill: rgba(14, 18, 22, 0.65);
+  opacity: 1;
+  animation: hh-hex-reveal 135ms ease-out both;
+}
+
+.hh-hex-flash {
+  fill: rgba(255, 222, 112, 0.52);
+  stroke: #ffe58f;
+  stroke-width: 5;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hh-hex-pulse 185ms ease-out both;
+}
+
+/* 1.05 - 1.40s: Bottom metrics staggered 60ms pulse & single water ripple */
+.hh-bottom-pulse {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hh-metric-pulse 230ms ease-out both;
+}
+
+.hh-water-ripple {
+  fill: none;
+  stroke: #8ce0ff;
+  stroke-width: 5;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hh-water-wave 280ms ease-out both;
+}
+
+.hh-star-glint {
+  fill: #fff1a8;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hh-pollen-glint 170ms ease-out both;
+}
+
+/* 1.40s+ Idle: Reactive single-cell flash on task completion / score update */
+.hh-hex-reactive {
+  fill: rgba(255, 224, 116, 0.58);
+  stroke: #ffe89e;
+  stroke-width: 6;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hh-reactive-flash 560ms ease-out forwards;
+}
+
+.hh-reactive-glow {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hh-reactive-flash 560ms ease-out forwards;
+}
+
+.hh-water-ripple--reactive {
+  animation: hh-water-wave 520ms ease-out forwards;
+}
+
+.hh-reactive-ring {
+  opacity: 0;
+  animation: hh-ring-flash 560ms ease-out forwards;
+}
+
+@keyframes hh-patch-scale {
+  0% { transform: scale(0.97); }
+  100% { transform: scale(1); }
+}
+
+@keyframes hh-ring-sweep {
+  0% {
+    opacity: 0;
+    transform: rotate(-90deg);
+  }
+  25% {
+    opacity: 0.95;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(270deg);
+  }
+}
+
+@keyframes hh-cover-window {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes hh-antenna-left {
+  0% { transform: rotate(0deg); }
+  30% { transform: rotate(2.6deg); }
+  68% { transform: rotate(-2.2deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes hh-antenna-right {
+  0% { transform: rotate(0deg); }
+  30% { transform: rotate(-2.6deg); }
+  68% { transform: rotate(2.2deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes hh-pollen-glint {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  45% {
+    opacity: 0.95;
+    transform: scale(1.35);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
+@keyframes hh-hex-reveal {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes hh-hex-pulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  45% {
+    opacity: 0.92;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+@keyframes hh-metric-pulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  45% {
+    opacity: 0.95;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.02);
+  }
+}
+
+@keyframes hh-water-wave {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  25% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.85);
+  }
+}
+
+@keyframes hh-reactive-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+@keyframes hh-ring-flash {
+  0% { opacity: 0; }
+  35% { opacity: 0.65; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hh-logo.is-intro .hh-logo__patch,
+  .hh-outer-sweep,
+  .hh-antenna-cover,
+  .hh-antenna--left,
+  .hh-antenna--right,
+  .hh-pollen-dot,
+  .hh-hex-veil,
+  .hh-hex-flash,
+  .hh-bottom-pulse,
+  .hh-water-ripple,
+  .hh-star-glint {
+    animation: none !important;
+    opacity: 0 !important;
+    transform: none !important;
+  }
+
+  .hh-logo.is-intro .hh-logo__patch {
+    opacity: 1 !important;
   }
 }
