@@ -39,6 +39,14 @@ export function ProgressTwin({
   });
 
   const sortedHistory = [...history].sort((a, b) => a.dayKey.localeCompare(b.dayKey)).slice(-7);
+  const weeklyAverage = (key: 'adim' | 'su' | 'kaloriAlinan') => {
+    const values = sortedHistory
+      .map((item) => item[key])
+      .filter((value): value is number => typeof value === 'number');
+    return values.length > 0
+      ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
+      : null;
+  };
   const weightDiff = Math.round(((nutrition.kiloKg ?? bodyProfile.kiloKg) - bodyProfile.hedefKiloKg) * 10) / 10;
 
   return (
@@ -141,7 +149,26 @@ export function ProgressTwin({
         {sortedHistory.length === 0 ? (
           <p className="field-hint">Henüz kayıtlı gün yok. Bugün sekmesinden “Günü kaydet”e basarak grafiğini başlat.</p>
         ) : (
-          <div className="history-bars">
+          <>
+            <div className="progress-weekly-grid">
+              <div>
+                <span>Günlük skor ort.</span>
+                <strong>{Math.round(sortedHistory.reduce((sum, item) => sum + item.skor, 0) / sortedHistory.length)}</strong>
+              </div>
+              <div>
+                <span>Adım ort.</span>
+                <strong>{weeklyAverage('adim')?.toLocaleString('tr-TR') ?? '—'}</strong>
+              </div>
+              <div>
+                <span>Su ort.</span>
+                <strong>{weeklyAverage('su') ?? '—'} bardak</strong>
+              </div>
+              <div>
+                <span>Kalori ort.</span>
+                <strong>{weeklyAverage('kaloriAlinan')?.toLocaleString('tr-TR') ?? '—'} kcal</strong>
+              </div>
+            </div>
+            <div className="history-bars">
             {sortedHistory.map((item) => (
               <div className="history-bar-col" key={item.dayKey}>
                 <span className="history-bar-score">{item.skor}</span>
@@ -151,7 +178,8 @@ export function ProgressTwin({
                 <span className="history-bar-date">{item.dayKey.slice(5)}</span>
               </div>
             ))}
-          </div>
+            </div>
+          </>
         )}
       </article>
     </section>

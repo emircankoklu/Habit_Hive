@@ -15,6 +15,7 @@ import type {
   WhatIfScenario,
   WhatIfScenarioDetails,
 } from './contracts';
+import type { SavedDayHistoryItem } from './ProgressTwin';
 
 const suggestedGoals = [5_000, 8_000, 10_000];
 const supportedDurations = [7, 14] as const;
@@ -148,7 +149,88 @@ function scenarioSummary(scenario: WhatIfScenarioDetails): WhatIfScenario {
   };
 }
 
-export default function HoneyTwin({ user, todayKey }: { user: User; todayKey: string }) {
+function buildSparkBehaviorProfile(
+  history: SavedDayHistoryItem[],
+  todayKey: string,
+): BehavioralProfile {
+  const sorted = [...history].sort((a, b) => a.dayKey.localeCompare(b.dayKey));
+  const last7 = sorted.slice(-7);
+  const last30 = sorted.slice(-30);
+  const windowProfile = (items: SavedDayHistoryItem[], expected: number) => {
+    const count = items.length;
+    const average = (key: 'adim' | 'su') =>
+      count > 0 ? Math.round(items.reduce((sum, item) => sum + item[key], 0) / count) : null;
+    return {
+      kayitliGun: count,
+      beklenenGun: expected,
+      eksikGun: Math.max(0, expected - count),
+      kayitOrani: expected > 0 ? count / expected : 0,
+      ortalama: { adim: average('adim'), su: average('su'), ogun: null },
+      hedefTamamlama: {
+        adim: count > 0 ? items.filter((item) => item.adim >= 8_000).length / count : null,
+        su: count > 0 ? items.filter((item) => item.su >= 8).length / count : null,
+        ogun: null,
+        tumHedefler: count > 0
+          ? items.filter((item) => item.adim >= 8_000 && item.su >= 8).length / count
+          : null,
+      },
+    };
+  };
+  const currentStreak = (() => {
+    let streak = 0;
+    let cursor = todayKey;
+    const keys = new Set(sorted.map((item) => item.dayKey));
+    while (keys.has(cursor)) {
+      streak += 1;
+      const date = new Date(`${cursor}T12:00:00`);
+      date.setDate(date.getDate() - 1);
+      cursor = date.toISOString().slice(0, 10);
+    }
+    return streak;
+  })();
+  return {
+    schemaVersion: 1,
+    analizGunu: todayKey,
+    yeterlilik: {
+      durum: last7.length >= 5 || last30.length >= 14 ? 'yeterli' : 'yetersiz',
+      gerekli7Gun: 5,
+      gerekli30Gun: 14,
+      aciklama: 'Spark demo verilerinden yerel profil oluşturuldu.',
+    },
+    son7Gun: windowProfile(last7, 7),
+    son30Gun: windowProfile(last30, 30),
+    haftaIciHaftaSonu: {
+      durum: 'yetersiz',
+      haftaIciGun: 0,
+      haftaSonuGun: 0,
+      ortalamaFarki: { adim: null, su: null, ogun: null },
+    },
+    oncekiHaftaDegisimi: {
+      durum: 'yetersiz',
+      mevcutHaftaKayitliGun: 0,
+      oncekiHaftaKayitliGun: 0,
+      ortalamaFarki: { adim: null, su: null, ogun: null },
+    },
+    mevcutSeri: currentStreak,
+    egzersizTakibi: { mevcut: false, aciklama: 'Egzersiz geçmişi bu demo verisinde tutulmuyor.' },
+    gecersizKayitSayisi: 0,
+    gozlemler: last7.length === 0
+      ? ['Henüz kaydedilmiş günlük veri yok. İlk günü kaydettiğinde profil oluşmaya başlar.']
+      : ['Bu profil Spark demo verilerinden yerel olarak oluşturuldu; sunucu modeli kullanılmadı.'],
+  };
+}
+
+export default function HoneyTwin({
+  user,
+  todayKey,
+  history = [],
+  sparkDemoMode = false,
+}: {
+  user: User;
+  todayKey: string;
+  history?: SavedDayHistoryItem[];
+  sparkDemoMode?: boolean;
+}) {
   const [stepGoal, setStepGoal] = useState(8_000);
   const [durationDays, setDurationDays] = useState<7 | 14>(7);
   const [scenarios, setScenarios] = useState<WhatIfScenario[]>([]);
@@ -182,7 +264,9 @@ export default function HoneyTwin({ user, todayKey }: { user: User; todayKey: st
           setLoading(false);
         }
       });
-    void analyzeBehavior()
+    void (sparkDemoMode
+      ? Promise.resolve(buildSparkBehaviorProfile(history, todayKey))
+      : analyzeBehavior())
       .then((profile) => {
         if (active) {
           setBehaviorProfile(profile);
@@ -202,7 +286,7 @@ export default function HoneyTwin({ user, todayKey }: { user: User; todayKey: st
     return () => {
       active = false;
     };
-  }, [user.uid]);
+  }, [history, sparkDemoMode, todayKey, user.uid]);
 
   const comparedScenarios = useMemo(
     () => compareIds

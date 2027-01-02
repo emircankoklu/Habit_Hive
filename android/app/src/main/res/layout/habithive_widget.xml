@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="14dp"
+    android:background="@drawable/widget_background">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="HABITHIVE"
+        android:textColor="#F4C75A"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_streak"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="0"
+        android:textColor="#FFFFFF"
+        android:textSize="28sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_calories"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="0 / 2.000 kcal"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/widget_water"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="0 / 8 bardak"
+        android:textColor="#E8F6EF"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/widget_steps"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="0 / 8.000 adım"
+        android:textColor="#E8F6EF"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/widget_meals"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="0 / 3 öğün"
+        android:textColor="#E8F6EF"
+        android:textSize="12sp" />
+</LinearLayout>

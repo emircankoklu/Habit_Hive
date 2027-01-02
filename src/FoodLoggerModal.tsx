@@ -64,6 +64,8 @@ export function FoodLoggerModal({
   const [barcodeBusy, setBarcodeBusy] = useState(false);
   const [barcodeError, setBarcodeError] = useState('');
   const [barcodeResult, setBarcodeResult] = useState<BarcodeProductResult | null>(null);
+  const [barcodeAiReport, setBarcodeAiReport] = useState<AnalyzedFoodResult | null>(null);
+  const [barcodeAiError, setBarcodeAiError] = useState('');
   const [cameraActive, setCameraActive] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -161,8 +163,8 @@ export function FoodLoggerModal({
     event.preventDefault();
     const title = quickTitle.trim();
     const kcal = Math.round(Number(quickCalories));
-    if (!title || !Number.isFinite(kcal) || kcal < 0 || kcal > 5000) {
-      setQuickError('Yemek adını ve 0–5000 arası kalori değerini gir.');
+    if (!title || !Number.isFinite(kcal) || kcal <= 0 || kcal > 5000) {
+      setQuickError('Yemek adını ve 1–5000 arası kalori değerini gir.');
       return;
     }
     const carbs = Math.max(0, Math.round(Number(quickCarbs) || 0));
@@ -193,9 +195,27 @@ export function FoodLoggerModal({
     setBarcodeBusy(true);
     setBarcodeError('');
     setBarcodeResult(null);
+    setBarcodeAiReport(null);
+    setBarcodeAiError('');
     try {
       const result = await lookupBarcode(code);
       setBarcodeResult(result);
+      if (result.found && keyCount > 0) {
+        try {
+          const report = await analyzeFoodWithGemini({
+            text:
+              `Barkod ${result.barcode} ürününü incele. Barkod veritabanından gelen bilgiler: ` +
+              `${result.name}, marka ${result.brand ?? 'belirsiz'}, porsiyon ${result.servingLabel}, ` +
+              `${result.kalori} kcal, K:${result.karb}g P:${result.protein}g Y:${result.yag}g L:${result.lif}g. ` +
+              'Bu gerçek barkod verilerini kullan. Ürün yiyecek değilse veya güvenilir ürün adı yoksa ad alanını "Yenilmez ürün" yap ve kalori 0 ver. ' +
+              'Tahmin üretme; eksik veri varsa bunu değerlendirmede belirt.',
+            mealType: meal,
+          });
+          setBarcodeAiReport(report);
+        } catch (error) {
+          setBarcodeAiError(error instanceof Error ? error.message : 'AI ürün raporu oluşturulamadı.');
+        }
+      }
     } catch (error) {
       setBarcodeError(error instanceof Error ? error.message : 'Barkod sorgusu başarısız oldu.');
     } finally {
@@ -317,6 +337,10 @@ export function FoodLoggerModal({
                 <button
                   key={item}
                   type="button"
+                  disabled={
+                    barcodeAiReport?.ad.toLocaleLowerCase('tr-TR').includes('yenilmez') ||
+                    (barcodeAiReport?.kalori === 0 && barcodeAiReport.ad.toLocaleLowerCase('tr-TR').includes('yenilmez'))
+                  }
                   className={meal === item ? 'is-selected' : ''}
                   onClick={() => setMeal(item)}
                 >
@@ -325,6 +349,23 @@ export function FoodLoggerModal({
               ))}
             </div>
           </div>
+          {barcodeAiReport && (
+            <div className="barcode-ai-report">
+              <p className="eyebrow">AI ÜRÜN RAPORU</p>
+              <h4>{barcodeAiReport.ad}</h4>
+              <p>{barcodeAiReport.degerlendirme}</p>
+              <span>Sağlık puanı: <strong>{barcodeAiReport.saglikPuani}/5</strong></span>
+              {barcodeAiReport.ad.toLocaleLowerCase('tr-TR').includes('yenilmez') && (
+                <p className="form-error" role="alert">
+                  AI bu barkodu yenilmez/uygunsuz ürün olarak işaretledi. Öğüne ekleme engellendi.
+                </p>
+              )}
+            </div>
+          )}
+          {!keyCount && (
+            <p className="field-hint">AI raporu için Profil → Gemini API anahtarlarını ekle.</p>
+          )}
+          {barcodeAiError && <p className="form-error" role="alert">{barcodeAiError}</p>}
           <button
             className="dialog-close"
             type="button"

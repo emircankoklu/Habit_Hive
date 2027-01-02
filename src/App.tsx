@@ -91,6 +91,7 @@ import {
   saveGeminiKeys,
 } from './geminiService';
 import { logWorkoutSession } from './workoutSession';
+import { updateHabitHiveWidget } from './widget';
 import {
   HabitHiveLogo,
   type LogoPulseEvent,
@@ -314,6 +315,94 @@ function getLocalDayKey(date: Date, timeZone: string): string {
 
 function getTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Istanbul';
+}
+
+function calculateRepairBeeCount(dayKeys: string[]): number {
+  const sorted = [...new Set(dayKeys)].sort();
+  let run = 0;
+  let previous: number | null = null;
+  let earned = 0;
+  for (const key of sorted) {
+    const date = new Date(`${key}T12:00:00`);
+    const timestamp = date.getTime();
+    if (previous !== null && timestamp - previous === 86_400_000) {
+      run += 1;
+    } else {
+      earned += Math.floor(run / 3);
+      run = 1;
+    }
+    previous = timestamp;
+  }
+  earned += Math.floor(run / 3);
+  return Math.min(2, earned);
+}
+
+function StreakCalendarDialog({
+  month,
+  savedDayKeys,
+  repairBeeCount,
+  onRepairDay,
+  onMonthChange,
+  onClose,
+}: {
+  month: string;
+  savedDayKeys: string[];
+  repairBeeCount: number;
+  onRepairDay: (dayKey: string) => void;
+  onMonthChange: (month: string) => void;
+  onClose: () => void;
+}) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  const firstDay = new Date(year, monthNumber - 1, 1);
+  const daysInMonth = new Date(year, monthNumber, 0).getDate();
+  const firstWeekday = (firstDay.getDay() + 6) % 7;
+  const saved = new Set(savedDayKeys);
+  const changeMonth = (offset: number) => {
+    const next = new Date(year, monthNumber - 1 + offset, 1);
+    onMonthChange(`${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`);
+  };
+  return (
+    <div className="dialog-backdrop streak-calendar-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
+      <section className="streak-calendar-dialog" role="dialog" aria-modal="true" aria-labelledby="streak-calendar-title">
+        <div className="streak-calendar-dialog__head">
+          <button type="button" onClick={() => changeMonth(-1)} aria-label="Önceki ay">‹</button>
+          <h2 id="streak-calendar-title">
+            {firstDay.toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' })}
+          </h2>
+          <button type="button" onClick={() => changeMonth(1)} aria-label="Sonraki ay">›</button>
+          <button className="dialog-close" type="button" onClick={onClose} aria-label="Takvimi kapat">×</button>
+        </div>
+        <div className="streak-calendar-grid" aria-label="Aylık veri giriş takvimi">
+          {['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].map((day) => <span key={day}>{day}</span>)}
+          {Array.from({ length: firstWeekday }, (_, index) => <span key={`empty-${index}`} />)}
+          {Array.from({ length: daysInMonth }, (_, index) => {
+            const day = index + 1;
+            const key = `${month}-${String(day).padStart(2, '0')}`;
+            return saved.has(key) ? (
+              <span className="is-saved" key={key}>{day}</span>
+            ) : (
+              <button
+                className="streak-calendar-missed"
+                disabled={repairBeeCount <= 0}
+                key={key}
+                onClick={() => onRepairDay(key)}
+                type="button"
+              >
+                {day}
+              </button>
+            );
+          })}
+        </div>
+        <div className="streak-repair-bees">
+          <span aria-hidden="true">🐝</span>
+          <strong>{repairBeeCount} / 2 mühendis arı</strong>
+          <p>Ardışık 3 günlük veri girişinde 1 mühendis arı kazanılır. En fazla 2 tutulabilir.</p>
+        </div>
+      </section>
+    </div>
+  );
 }
 
 function formatScreenTime(minutes: number | null): string {
@@ -679,6 +768,9 @@ function ProfilePage({
   onSaveBodyProfile,
   onGeminiKeysUpdated,
   onRegister,
+  onOpenTwin,
+  widgetBadgeEarned,
+  onWidgetAdded,
   onAvatarSelected,
   onLogout,
 }: {
@@ -705,6 +797,9 @@ function ProfilePage({
   onSaveBodyProfile: (next: BodyProfile) => Promise<void>;
   onGeminiKeysUpdated: () => void;
   onRegister: () => void;
+  onOpenTwin: () => void;
+  widgetBadgeEarned: boolean;
+  onWidgetAdded: () => void;
   onAvatarSelected: (file: File) => void;
   onLogout: () => void;
 }) {
@@ -900,6 +995,21 @@ function ProfilePage({
         >
           {bodyBusy ? 'Kaydediliyor…' : 'Vücut & Kalori Hedefini Güncelle'}
         </button>
+        <button className="primary-button profile-twin-button" onClick={onOpenTwin} type="button">
+          Dijital İkizim · HoneyTwin
+        </button>
+        <div className="profile-widget-card">
+          <p className="eyebrow">ANA EKRAN WİDGET'I</p>
+          <h2>HabitHive widget tasarımı</h2>
+          <p>Android ana ekranında uzun basıp widget ekle. Seri, su, adım, öğün ve kalori özeti görünür.</p>
+          <button
+            className="secondary-button compact-btn"
+            onClick={onWidgetAdded}
+            type="button"
+          >
+            {widgetBadgeEarned ? 'Widget rozeti kazanıldı ✓' : 'Widget ekledim · Rozeti kazan'}
+          </button>
+        </div>
       </section>
 
       <section className="profile-card profile-gemini-card" aria-labelledby="profile-gemini-title">
@@ -1250,9 +1360,9 @@ function RegistrationDialog({
           ×
         </button>
         <span className="dialog-bee" aria-hidden="true">🐝</span>
-        <p className="eyebrow">KİŞİSEL BESLENME & KALORİ PLANI</p>
-        <h2 id="registration-title">Kovanına hoş geldin</h2>
-        <p className="dialog-intro">Boy, kilo ve hedef bilgilerini gir; VKİ analizini ve günlük kalori hedefini hemen çıkaralım.</p>
+        <p className="eyebrow">KİŞİYE BAKIŞ · SENİ TANITALIM</p>
+        <h2 id="registration-title">Seni tanıyalım</h2>
+        <p className="dialog-intro">Kısa bir tanışma turu: boy, kilo, hedef ve aktivite bilgilerinle VKİ analizini ve günlük kalori hedefini hazırlayalım.</p>
         <form className="registration-form" onSubmit={(event) => void submit(event)}>
           <label>
             Adın
@@ -1456,6 +1566,18 @@ function App() {
   const [avatarError, setAvatarError] = useState('');
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [notice, setNotice] = useState('');
+  const [streakCalendarOpen, setStreakCalendarOpen] = useState(false);
+  const [repairedDayKeys, setRepairedDayKeys] = useState<string[]>(() => {
+    try {
+      const value = JSON.parse(window.localStorage.getItem('habithive-repaired-days') ?? '[]');
+      return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const [repairBeesUsed, setRepairBeesUsed] = useState(() =>
+    Math.max(0, Number(window.localStorage.getItem('habithive-repair-bees-used') ?? 0) || 0),
+  );
   const [logoPulse, setLogoPulse] = useState<LogoPulseEvent | null>(null);
   const [, setGeminiRefreshTick] = useState(0);
   const [theme, setTheme] = useState<Theme>(() => {
@@ -1469,15 +1591,24 @@ function App() {
   const [screenTimeBusy, setScreenTimeBusy] = useState(false);
   const [screenTimeError, setScreenTimeError] = useState('');
   const [screenTimeRefreshVersion, setScreenTimeRefreshVersion] = useState(0);
+  const [widgetBadgeEarned, setWidgetBadgeEarned] = useState(
+    () => window.localStorage.getItem('habithive-widget-badge') === 'earned',
+  );
   const avatarUrl = useObjectUrl(avatarPhoto);
   const anonymousSignInStarted = useRef(false);
   const screenTimeRefreshInFlight = useRef(false);
   const lastScreenTimeSync = useRef<{ uid: string; dayKey: string; minutes: number } | null>(null);
   const timeZone = useMemo(getTimeZone, []);
   const [todayKey, setTodayKey] = useState(() => getLocalDayKey(new Date(), timeZone));
+  const [calendarMonth, setCalendarMonth] = useState(todayKey.slice(0, 7));
+  const effectiveSavedDayKeys = [...new Set([...savedDayKeys, ...repairedDayKeys])];
   const currentStreak = sparkDemoMode
-    ? calculateLocalStreak(savedDayKeys, todayKey)
+    ? calculateLocalStreak(effectiveSavedDayKeys, todayKey)
     : profile?.streak.güncel ?? 0;
+  const repairBeeCount = Math.max(
+    0,
+    Math.min(2, calculateRepairBeeCount(savedDayKeys)) - repairBeesUsed,
+  );
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -1488,6 +1619,29 @@ function App() {
       });
     }
   }, [theme]);
+
+  useEffect(() => {
+    const calorieGoal = bodyProfile?.gunlukKaloriHedefi ?? 2000;
+    const calorieSummary = summarizeNutritionDay(nutritionLog, todayData.adim, calorieGoal);
+    void updateHabitHiveWidget({
+      streak: currentStreak,
+      calories: calorieSummary.consumedKcal,
+      calorieGoal,
+      water: todayData.su,
+      waterGoal: 8,
+      steps: todayData.adim,
+      stepGoal: 8_000,
+      meals: todayData.ogun,
+      mealGoal: 3,
+    });
+  }, [
+    bodyProfile?.gunlukKaloriHedefi,
+    currentStreak,
+    nutritionLog,
+    todayData.adim,
+    todayData.ogun,
+    todayData.su,
+  ]);
 
   useEffect(() => {
     const accepted = user
@@ -2485,6 +2639,9 @@ function App() {
                 <p>{currentStreak > 0 ? 'Düzenli adımların için kendinle gurur duy.' : 'Bugününü kaydet, kendi ritmini oluşturmaya başla.'}</p>
               </div>
               <span className="streak-decoration" aria-hidden="true">✦</span>
+              <button className="streak-calendar-button" onClick={() => setStreakCalendarOpen(true)} type="button">
+                Takvimi aç · {repairBeeCount}/2 mühendis arı
+              </button>
             </section>
             {todayPlan && (
               <Suspense fallback={<div className="feature-note">Yarının planı açılıyor…</div>}>
@@ -2520,11 +2677,20 @@ function App() {
               setRegisterError('');
               setRegisterOpen(true);
             }}
+            onOpenTwin={() => setActiveTab('whatif')}
+            widgetBadgeEarned={widgetBadgeEarned}
+            onWidgetAdded={() => {
+              window.localStorage.setItem('habithive-widget-badge', 'earned');
+              setWidgetBadgeEarned(true);
+              setNotice('Widget rozetin kazanıldı! Ana ekranın artık HabitHive’a bağlı.');
+            }}
             onAvatarSelected={(file) => void handleAvatarSelected(file)}
             onLogout={() => void handleLogout()}
           />
         ) : activeTab === 'whatif' ? (
-          sparkDemoMode ? (
+          previewMode ? (
+            <SoonPage activeTab="whatif" onBack={() => setActiveTab('today')} />
+          ) : sparkDemoMode && (!user || user.isAnonymous) ? (
             <ProgressTwin
               bodyProfile={activeBodyProfile}
               nutrition={nutritionLog}
@@ -2541,8 +2707,6 @@ function App() {
                 });
               }}
             />
-          ) : previewMode ? (
-            <SoonPage activeTab="whatif" onBack={() => setActiveTab('today')} />
           ) : !user || user.isAnonymous ? (
             <section className="what-if-page">
               <div className="what-if-card">
@@ -2558,7 +2722,12 @@ function App() {
             </section>
           ) : (
             <Suspense fallback={<div className="feature-note">What If? açılıyor…</div>}>
-              <HoneyTwin todayKey={todayKey} user={user} />
+              <HoneyTwin
+                todayKey={todayKey}
+                user={user}
+                history={dayHistory}
+                sparkDemoMode={sparkDemoMode}
+              />
             </Suspense>
           )
         ) : activeTab === 'badges' ? (
@@ -2717,6 +2886,28 @@ function App() {
           summary={summaryModal}
           streakDays={currentStreak}
           onClose={() => setSummaryModal(null)}
+        />
+      )}
+      {streakCalendarOpen && (
+        <StreakCalendarDialog
+          month={calendarMonth}
+          savedDayKeys={effectiveSavedDayKeys}
+          repairBeeCount={repairBeeCount}
+          onRepairDay={(dayKey) => {
+            if (repairBeeCount <= 0 || repairedDayKeys.includes(dayKey) || dayKey >= todayKey) {
+              setNotice('Bu gün onarılamadı veya mühendis arı kalmadı.');
+              return;
+            }
+            const nextRepaired = [...repairedDayKeys, dayKey];
+            const nextUsed = repairBeesUsed + 1;
+            setRepairedDayKeys(nextRepaired);
+            setRepairBeesUsed(nextUsed);
+            window.localStorage.setItem('habithive-repaired-days', JSON.stringify(nextRepaired));
+            window.localStorage.setItem('habithive-repair-bees-used', String(nextUsed));
+            setNotice(`${dayKey} günü mühendis arı ile onarıldı.`);
+          }}
+          onMonthChange={setCalendarMonth}
+          onClose={() => setStreakCalendarOpen(false)}
         />
       )}
     </div>

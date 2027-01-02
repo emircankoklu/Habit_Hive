@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AndroidScreenTimePlugin.class);
+        registerPlugin(HabitHiveWidgetPlugin.class);
         super.onCreate(savedInstanceState);
 
         if (bridge != null && bridge.getWebView() != null) {

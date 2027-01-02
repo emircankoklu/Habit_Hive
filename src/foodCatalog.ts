@@ -432,16 +432,60 @@ export async function lookupBarcode(barcodeRaw: string): Promise<BarcodeProductR
     };
   }
 
-  const response = await fetch(
+  const endpoints = [
     `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json?fields=product_name,product_name_tr,brands,serving_size,nutriments`,
-    { signal: AbortSignal.timeout(10_000) },
+    `https://world.openfoodfacts.net/api/v2/product/${encodeURIComponent(barcode)}.json?fields=product_name,product_name_tr,brands,serving_size,nutriments`,
+    `https://us.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json?fields=product_name,product_name_tr,brands,serving_size,nutriments`,
+  ];
+  const settled = await Promise.allSettled(
+    endpoints.map(async (url) => {
+      const response = await fetch(url, { signal: AbortSignal.timeout(7_000) });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      return (await response.json()) as {
+        status?: number;
+        product?: {
+          product_name?: string;
+          product_name_tr?: string;
+          brands?: string;
+          serving_size?: string;
+          nutriments?: Record<string, unknown>;
+        };
+      };
+    }),
   );
-
-  if (!response.ok) {
-    throw new Error(`Barkod servisi yanıt vermedi (HTTP ${response.status}).`);
+  const responses = settled
+    .filter((entry): entry is PromiseFulfilledResult<{
+      status?: number;
+      product?: {
+        product_name?: string;
+        product_name_tr?: string;
+        brands?: string;
+        serving_size?: string;
+        nutriments?: Record<string, unknown>;
+      };
+    }> => entry.status === 'fulfilled')
+    .map((entry) => entry.value);
+  const json = responses.find((entry) => entry.status === 1 && entry.product);
+  if (!json) {
+    if (responses.some((entry) => entry.status === 0 || entry.status === undefined)) {
+      return {
+        found: false,
+        barcode,
+        name: '',
+        servingLabel: '100 g',
+        kalori: 0,
+        karb: 0,
+        protein: 0,
+        yag: 0,
+        lif: 0,
+      };
+    }
+    throw new Error('Barkod servisi zaman aşımına uğradı veya erişilemiyor. Tekrar dene veya etiket fotoğrafını AI ile okut.');
   }
 
-  const json = (await response.json()) as {
+  const parsed = json as {
     status?: number;
     product?: {
       product_name?: string;
@@ -451,22 +495,10 @@ export async function lookupBarcode(barcodeRaw: string): Promise<BarcodeProductR
       nutriments?: Record<string, unknown>;
     };
   };
-
-  if (json.status !== 1 || !json.product) {
-    return {
-      found: false,
-      barcode,
-      name: '',
-      servingLabel: '100 g',
-      kalori: 0,
-      karb: 0,
-      protein: 0,
-      yag: 0,
-      lif: 0,
-    };
+  const p = parsed.product;
+  if (!p) {
+    throw new Error('Barkod yanıtı okunamadı.');
   }
-
-  const p = json.product;
   const n = p.nutriments ?? {};
   const kcalServing = asNumber(n['energy-kcal_serving']);
   const kcal100 = asNumber(n['energy-kcal_100g']);
